@@ -405,3 +405,16 @@ func TestResolveApproveBindsFoldedSnapshot(t *testing.T) {
 		t.Errorf("no snapshot: code %d posts %v\n%s", code, f.posts, out)
 	}
 }
+
+// A decision on chosen rows (-path) does not depend on the rest of the scope: a change elsewhere in it keeps the
+// approval valid.
+func TestResolvePathApprovalIgnoresSnapshot(t *testing.T) {
+	f := newFake("proj-x/dir/a", "proj-x/dir/b")
+	o := opts()
+	o.Path, o.Scope, o.Yes = "proj-x/dir/a", "", true
+	o.Approve = approve(t, f, o)
+	f.snap = "s2"
+	if code, out := runFake(t, f, o); code == 2 && strings.Contains(out, "changed since the preview") {
+		t.Errorf("approval of a path row broke on a scope digest change\n%s", out)
+	}
+}

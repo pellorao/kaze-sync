@@ -160,3 +160,17 @@ func TestResolveRefusesChangedHeldSnapshot(t *testing.T) {
 		t.Fatalf("%d actions from the current dialog, want 250", len(acts))
 	}
 }
+
+// A form that mixes a folded directory with a single row is refused as a whole when the snapshot differs: the
+// single row was chosen together with the directory decision that no longer applies.
+func TestResolveStaleSnapshotRefusesMixedForm(t *testing.T) {
+	t.Parallel()
+	l, it := heldEnv(t)
+	l.heldReport(l.tb, l.f, it)
+	row := "1\t5\t7000000000\td/x.txt"
+	l.post(l.web, "/folders/"+itoa(l.f)+"/resolve", url.Values{"device": {itoa(l.b)}, "scope": {"d:D"}, "snap": {"stale"},
+		"r": {row}, "a": {"discard"}, "dr": {"d/s3"}, "da": {"discard"}})
+	if acts, _ := l.pollActions(l.tb, l.f); len(acts) != 0 {
+		t.Fatalf("%d actions queued from a stale mixed form", len(acts))
+	}
+}

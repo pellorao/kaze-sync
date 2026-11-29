@@ -233,7 +233,10 @@ func selectionID(folder, devID string, o resolveOpts, plans []plan) string {
 	}
 	put(folder, devID, o.Action, o.Scope, o.Path, strconv.FormatBool(o.Save))
 	for _, p := range plans {
-		put("plan", p.g.Scope, p.g.Path, p.g.Why, strconv.FormatBool(p.g.Truncated), strconv.FormatBool(p.g.Waiting), p.g.Hidden.Get("snap"))
+		put("plan", p.g.Scope, p.g.Path, p.g.Why, strconv.FormatBool(p.g.Truncated), strconv.FormatBool(p.g.Waiting))
+		if p.rows == nil { // only a decision on the scope itself depends on all of it
+			put(p.g.Hidden.Get("snap"))
+		}
 		rows := p.rows
 		if rows == nil {
 			rows = p.g.Rows

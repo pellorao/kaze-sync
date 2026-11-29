@@ -172,6 +172,25 @@ func (s *Server) resolveHandler(w http.ResponseWriter, r *http.Request) error {
 	valid := func(a string) bool { return a == proto.ActUpload || a == proto.ActOverwrite || a == proto.ActDiscard }
 	scope := r.FormValue("scope")
 	seen, _ := strconv.ParseInt(r.FormValue("seen"), 10, 64)
+	// A dialog drawn from other contents (a posted snap that differs from the scope's digest now) decides nothing,
+	// not even its single rows: the approver chose them together with what is no longer there. A post without snap
+	// (a page drawn before the field existed) keeps the older rule of the seen seq only.
+	if snap := r.FormValue("snap"); snap != "" && scope != "" {
+		s.mu.Lock()
+		var cur []proto.HeldItem
+		if rep := s.reports[devID]; rep != nil {
+			for _, it := range rep.held[f.ID] {
+				if it.Scope == scope {
+					cur = append(cur, it)
+				}
+			}
+		}
+		s.mu.Unlock()
+		if snap != heldSnap(cur) {
+			http.Redirect(w, r, "/folders/"+strconv.FormatInt(f.ID, 10)+"?dir="+url.QueryEscape(strings.TrimSpace(r.FormValue("dir")))+"&held="+strconv.FormatInt(devID, 10)+keepDeleted(r), http.StatusSeeOther)
+			return nil
+		}
+	}
 	// batch decides on every held change of the scope that the server has not changed since the dialog was drawn and
 	// to which pick gives an action; like the whole-scope buttons it replaces a decision still waiting for the device.
 	batch := func(pick func(path string) string) {
@@ -182,18 +201,10 @@ func (s *Server) resolveHandler(w http.ResponseWriter, r *http.Request) error {
 		s.mu.Lock()
 		var items []picked
 		if rep := s.reports[devID]; rep != nil {
-			var inScope []proto.HeldItem
 			for _, it := range rep.held[f.ID] {
-				if it.Scope == scope {
-					inScope = append(inScope, it)
+				if it.Scope != scope {
+					continue
 				}
-			}
-			// a dialog drawn from other contents (a posted snap that differs) decides nothing; a post without snap
-			// (a page drawn before the field existed) keeps the older rule of the seen seq only
-			if snap := r.FormValue("snap"); snap != "" && snap != heldSnap(inScope) {
-				inScope = nil
-			}
-			for _, it := range inScope {
 				if act := pick(it.Path); act != "" {
 					items = append(items, picked{it, act})
 				}
