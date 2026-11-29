@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html"
@@ -18,6 +20,7 @@ type resolveOpts struct {
 	On                                  bool
 	Folder, Device, Scope, Path, Action string
 	Save, Yes                           bool
+	Approve                             string // -yes: the selection id the dry run printed
 	Wait                                time.Duration
 }
 
@@ -31,6 +34,7 @@ type heldRow struct {
 	Dir       bool
 	CanUpload bool
 	Undecided bool
+	Raw       string // the row as the dialog draws it (what the approver saw: counts, versions, sizes)
 }
 
 // heldGroup is one scope of the decision dialog (one form of the page).
@@ -74,7 +78,7 @@ func parseHeld(page, folder string) []heldGroup {
 			g.Path, g.Why = plain(m[1]), plain(m[2])
 		}
 		for _, rm := range heldRowRe.FindAllStringSubmatch(rest, -1) {
-			r := heldRow{Dir: rm[1] != ""}
+			r := heldRow{Dir: rm[1] != "", Raw: rm[0]}
 			r.Path = strings.TrimSuffix(plain(firstGroup(rowPathRe, rm[2])), "/")
 			r.Field = html.UnescapeString(firstGroup(rowFieldRe, rm[2]))
 			r.Undecided = r.Field != "" || rowDirAct.MatchString(rm[2])
@@ -137,6 +141,9 @@ func (o resolveOpts) lookup(rep *report) (folder string, dev device, err error) 
 	default:
 		for _, n := range rep.Notices {
 			if n.Group == o.Folder && n.FolderID != "" {
+				if folder != "" && folder != n.FolderID {
+					return "", dev, fmt.Errorf("folder name %q is ambiguous (ids %s and %s): give its numeric id", o.Folder, folder, n.FolderID)
+				}
 				folder = n.FolderID
 			}
 		}
@@ -211,6 +218,31 @@ func (o resolveOpts) form(p plan) url.Values {
 		v.Set("save", "1")
 	}
 	return v
+}
+
+// selectionID names what the dry run showed: the options, and every row of the plans' scopes as the dialog drew it
+// (its versions, sizes and the counts of folded directories). Anything that changes there, such as a held file added
+// under a previewed directory, gives another id, so -yes applies only what was approved.
+func selectionID(folder, devID string, o resolveOpts, plans []plan) string {
+	h := sha256.New()
+	put := func(parts ...string) {
+		for _, p := range parts {
+			h.Write([]byte(p))
+			h.Write([]byte{0})
+		}
+	}
+	put(folder, devID, o.Action, o.Scope, o.Path, strconv.FormatBool(o.Save))
+	for _, p := range plans {
+		put("plan", p.g.Scope, p.g.Path, p.g.Why, strconv.FormatBool(p.g.Truncated), strconv.FormatBool(p.g.Waiting))
+		rows := p.rows
+		if rows == nil {
+			rows = p.g.Rows
+		}
+		for _, r := range rows {
+			put(r.Raw)
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12]
 }
 
 func describe(w io.Writer, o resolveOpts, p plan) {
@@ -312,9 +344,19 @@ func runResolve(c *http.Client, base string, rep *report, o resolveOpts, w io.Wr
 	for _, p := range plans {
 		describe(w, o, p)
 	}
+	sel := selectionID(folder, dev.ID, o, plans)
 	if !o.Yes {
-		fmt.Fprintln(w, "dry run: nothing submitted; add -yes to submit")
+		fmt.Fprintf(w, "selection: %s\n", sel)
+		fmt.Fprintf(w, "dry run: nothing submitted; add -yes -approve %s to submit exactly this\n", sel)
 		return 0
+	}
+	switch {
+	case o.Approve == "":
+		fmt.Fprintf(w, "adminstatus: -yes needs -approve ID, the selection id of the dry run you were approved for (now %s)\n", sel)
+		return 2
+	case o.Approve != sel:
+		fmt.Fprintf(w, "adminstatus: the held changes changed since the preview (approved %s, now %s): nothing submitted; run the dry run again\n", o.Approve, sel)
+		return 2
 	}
 	for _, p := range plans {
 		req, _ := http.NewRequest("POST", base+"/folders/"+folder+"/resolve", strings.NewReader(o.form(p).Encode()))

@@ -76,24 +76,57 @@ func (a *admin) submit(path string, v url.Values) (*http.Response, int) {
 	return resp, 0
 }
 
-// ref finds the numeric id of a device by name (or a number as given) on the overview page.
-func deviceRef(overview, ref string) (id, name string, err error) {
-	for _, m := range deviceRowRe.FindAllStringSubmatch(overview, -1) {
-		if n := plain(m[2]); n == ref || m[1] == ref {
-			return m[1], n, nil
+// uniqueRef finds the one row (id, name) that ref names, as its id or as its name. A ref that is one row's id and
+// another row's name (a folder may be named "7") is ambiguous: a mutation must not pick either, so it is refused.
+func uniqueRef(kind, ref string, rows [][2]string) (id, name string, err error) {
+	var hit [][2]string
+	for _, r := range rows {
+		if r[0] != ref && r[1] != ref {
+			continue
+		}
+		dup := false
+		for _, h := range hit {
+			dup = dup || h[0] == r[0]
+		}
+		if !dup {
+			hit = append(hit, r)
 		}
 	}
-	return "", "", fmt.Errorf("no device %q on the overview", ref)
+	switch len(hit) {
+	case 0:
+		return "", "", fmt.Errorf("no %s %q on the overview", kind, ref)
+	case 1:
+		return hit[0][0], hit[0][1], nil
+	}
+	return "", "", fmt.Errorf("%s %q is ambiguous (it is the id of %s %s %q and the name of %s %s %q): rename one of them", kind, ref, kind, hit[0][0], hit[0][1], kind, hit[1][0], hit[1][1])
+}
+
+func rowsOf(re *regexp.Regexp, overview string) [][2]string {
+	var rows [][2]string
+	for _, m := range re.FindAllStringSubmatch(overview, -1) {
+		rows = append(rows, [2]string{m[1], plain(m[2])})
+	}
+	return rows
+}
+
+// listed reports whether a row of the overview has this id (byID) or this name.
+func listed(re *regexp.Regexp, overview, v string, byID bool) bool {
+	for _, r := range rowsOf(re, overview) {
+		if byID && r[0] == v || !byID && r[1] == v {
+			return true
+		}
+	}
+	return false
+}
+
+// deviceRef finds the numeric id of a device by name (or a number as given) on the overview page.
+func deviceRef(overview, ref string) (id, name string, err error) {
+	return uniqueRef("device", ref, rowsOf(deviceRowRe, overview))
 }
 
 // folderRef finds a folder's id and name: a number as given (its name from the overview when listed).
 func folderRef(overview, ref string) (id, name string, err error) {
-	for _, m := range folderRowRe.FindAllStringSubmatch(overview, -1) {
-		if n := plain(m[2]); n == ref || m[1] == ref {
-			return m[1], n, nil
-		}
-	}
-	return "", "", fmt.Errorf("no folder %q on the overview", ref)
+	return uniqueRef("folder", ref, rowsOf(folderRowRe, overview))
 }
 
 func (a *admin) overview() (string, error) { return pageOf(a.c, a.base+"/") }
@@ -229,7 +262,7 @@ func (a *admin) deviceRevoke(ref string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if _, _, err := deviceRef(ov, id); err == nil {
+	if listed(deviceRowRe, ov, id, true) {
 		a.say("adminstatus: the device is still on the overview")
 		return 1, nil
 	}
@@ -310,7 +343,7 @@ func (a *admin) folderNew(name string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if _, _, err := folderRef(ov, name); err == nil {
+	if listed(folderRowRe, ov, name, false) || listed(folderRowRe, ov, name, true) { // a name equal to an id would make references ambiguous
 		return 0, fmt.Errorf("a folder named %q already exists", name)
 	}
 	a.say("would create folder %q (default write control: single; map it on a device to start syncing)", name)
@@ -355,7 +388,7 @@ func (a *admin) folderDelete(folder string) (int, error) {
 	if ov, err = a.overview(); err != nil {
 		return 0, err
 	}
-	if _, _, err := folderRef(ov, id); err == nil {
+	if listed(folderRowRe, ov, id, true) {
 		a.say("adminstatus: the folder is still on the overview")
 		return 1, nil
 	}

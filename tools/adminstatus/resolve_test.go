@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -226,6 +227,18 @@ func opts() resolveOpts {
 	return resolveOpts{On: true, Folder: "projects", Device: "win", Scope: "d:PROJ-X", Action: "discard", Save: true, Wait: time.Second}
 }
 
+// approve runs the dry run on f and returns the selection id it prints.
+func approve(t *testing.T, f *fakeServer, o resolveOpts) string {
+	t.Helper()
+	o.Yes, o.Approve = false, ""
+	_, out := runFake(t, f, o)
+	m := regexp.MustCompile(`selection: (\w+)`).FindStringSubmatch(out)
+	if m == nil {
+		t.Fatalf("no selection id in the dry run:\n%s", out)
+	}
+	return m[1]
+}
+
 func TestResolveDryRun(t *testing.T) {
 	f := newFake("proj-x/index")
 	code, out := runFake(t, f, opts())
@@ -240,6 +253,7 @@ func TestResolveScope(t *testing.T) {
 	o := opts()
 	o.Yes = true
 	o.Scope = "/proj-x" // the path as the dialog shows it
+	o.Approve = approve(t, f, o)
 	code, out := runFake(t, f, o)
 	if code != 0 || len(f.posts) != 1 {
 		t.Fatalf("code %d posts %v\n%s", code, f.posts, out)
@@ -254,6 +268,7 @@ func TestResolveScope(t *testing.T) {
 	// -save=false sends no save field; overwrite is a whole-scope action too
 	f = newFake("proj-x/a")
 	o.Save, o.Action = false, "overwrite"
+	o.Approve = approve(t, f, o)
 	if code, out := runFake(t, f, o); code != 0 || f.posts[0].Get("save") != "" || f.posts[0].Get("action") != "overwrite" {
 		t.Errorf("code %d form %v\n%s", code, f.posts, out)
 	}
@@ -265,6 +280,7 @@ func TestResolveRows(t *testing.T) {
 	o.Yes, o.Scope, o.Path = true, "", "proj-x/dir"
 	o.Wait = 20 * time.Millisecond // the device never acts: the other rows stay open and the chosen one waits
 	f.actAfter = -1
+	o.Approve = approve(t, f, o)
 	code, out := runFake(t, f, o)
 	if code != 1 || len(f.posts) != 1 {
 		t.Fatalf("code %d posts %v\n%s", code, f.posts, out)
@@ -323,7 +339,38 @@ func TestResolveFoldedScope(t *testing.T) {
 	f.actAfter = 0
 	o := opts()
 	o.Yes = true
+	o.Approve = approve(t, f, o)
 	if code, out := runFake(t, f, o); code != 0 || f.posts[0].Get("action") != "discard" {
 		t.Errorf("code %d form %v\n%s", code, f.posts, out)
+	}
+}
+
+// A held change that appears after the preview was approved must stop the apply (-save=false would delete it unseen).
+func TestResolveApproveBindsSelection(t *testing.T) {
+	for _, folded := range []bool{false, true} {
+		f := newFake("proj-x/dir/a")
+		f.folded = folded
+		o := opts()
+		o.Yes, o.Save = true, false
+		o.Approve = approve(t, f, o)
+		f.rows = append(f.rows, &fakeRow{path: "proj-x/dir/new", state: "open"}) // a device adds a held file
+		code, out := runFake(t, f, o)
+		if code != 2 || len(f.posts) != 0 || !strings.Contains(out, "changed since the preview") {
+			t.Errorf("folded=%v: code %d posts %v\n%s", folded, code, f.posts, out)
+		}
+	}
+}
+
+func TestResolveYesNeedsApprove(t *testing.T) {
+	f := newFake("proj-x/a")
+	o := opts()
+	o.Yes = true
+	code, out := runFake(t, f, o)
+	if code != 2 || len(f.posts) != 0 || !strings.Contains(out, "-approve") {
+		t.Errorf("no approve: code %d posts %v\n%s", code, f.posts, out)
+	}
+	o.Approve = "000000000000"
+	if code, out = runFake(t, f, o); code != 2 || len(f.posts) != 0 || !strings.Contains(out, "changed since the preview") {
+		t.Errorf("wrong approve: code %d posts %v\n%s", code, f.posts, out)
 	}
 }

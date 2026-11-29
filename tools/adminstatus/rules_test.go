@@ -135,3 +135,16 @@ func TestRulesRefusals(t *testing.T) {
 		}
 	}
 }
+
+func TestFolderIDAmbiguous(t *testing.T) {
+	ov := `<a href="/folders/7">projects</a><a href="/folders/8">7</a>`
+	if id, err := folderID(ov, "7"); err == nil || !strings.Contains(err.Error(), "ambiguous") {
+		t.Errorf("7: %q %v", id, err)
+	}
+	if id, err := folderID(ov, "projects"); err != nil || id != "7" {
+		t.Errorf("projects: %q %v", id, err)
+	}
+	if id, err := folderID(ov, "9"); err != nil || id != "9" { // not listed: the number as given
+		t.Errorf("9: %q %v", id, err)
+	}
+}
