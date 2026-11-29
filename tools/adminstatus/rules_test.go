@@ -144,6 +144,9 @@ func TestFolderIDAmbiguous(t *testing.T) {
 	if id, err := folderID(ov, "projects"); err != nil || id != "7" {
 		t.Errorf("projects: %q %v", id, err)
 	}
+	if id, err := folderID(`<a href="/folders/7">projects</a><a href="/folders/8">07</a>`, "7"); err == nil {
+		t.Errorf("07: %q", id)
+	}
 	if id, err := folderID(ov, "9"); err != nil || id != "9" { // not listed: the number as given
 		t.Errorf("9: %q %v", id, err)
 	}
