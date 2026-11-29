@@ -403,7 +403,7 @@ func heldScopes(q interface {
 }
 
 // lowerCursorSQL moves the cursor and the freeze cursors that are further on than ?1 back to it.
-const lowerCursorSQL = `UPDATE meta SET value=?1 WHERE (key='cursor' OR key LIKE 'frozen:%') AND value>?1`
+const lowerCursorSQL = `UPDATE meta SET value=?1 WHERE (key IN ('cursor','scanc') OR key LIKE 'frozen:%') AND value>?1`
 
 // lowerCursor moves the cursor, and the freeze cursors with it, back to v where they are further on.
 func (l *localDB) lowerCursor(v int64) error {

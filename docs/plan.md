@@ -197,7 +197,7 @@ M3 内的产品代码 (约 30): 健康检查端点 `/healthz`, `--no-autostart`.
 - 服务端二进制: `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ./cmd/kaze-syncd`.
 - 端到端: `go run ./e2e -config <path>`, 每个里程碑结束时运行全部已有场景.
 - 默认 `go test` 里仿真与崩溃点扫描是缩小规模 (16 个种子 x 60 步, 崩溃点 1 个脚本 x 8 步); 设计要求的全规模 (1000 种子, 数百步) 用深度运行: `SIM_SEEDS=1000 SIM_STEPS=300 SIM_SCRIPTS=5 SIM_CRASH_STEPS=70 go test ./internal/client -count=1` (约 2800 CPU 秒, 不与其他测试同时跑), 每个里程碑结束, 发版前和每周测试清理时各跑一次. 上一条的内存与耗时数字是缩小规模之前的实测.
-- 单端范围的有界穷举 `TestModelCheckSingleWriter` (`internal/client/sim_mc_test.go`, 2 台设备 x 1 个单端范围, 每个脚本的每个 HTTP 请求前后各崩溃一次) 默认每台 1 步 (54 个脚本, 不到 1 秒); 深度运行 `MC_STEPS=2` (1834 个脚本) 与 `MC_STEPS=3` (约 15.5 万个脚本, 可用 `MC_SHARD=i/n` 分到 n 个进程并行; 进程内固定 4 个 worker, 更多只会争 SQLite 的锁), 在上一条的同样时机跑. 每台 4 步约 1500 万个脚本, 在真实代码上跑不完.
+- 单端范围的有界穷举 `TestModelCheckSingleWriter` (`internal/client/sim_mc_test.go`, 2 台设备 x 1 个单端范围, 每个脚本的每个 HTTP 请求前后各崩溃一次) 默认每台 1 步 (54 个脚本, 不到 1 秒); 深度运行 `MC_STEPS=2` (1834 个脚本) 与 `MC_STEPS=3` (约 15.5 万个脚本, 单进程会超过 go test 默认的 10 分钟超时, 要加 `-timeout` 或用 `MC_SHARD=i/n` 分到 n 个进程并行; 进程内固定 4 个 worker, 更多只会争 SQLite 的锁), 在上一条的同样时机跑. 每台 4 步约 1500 万个脚本, 在真实代码上跑不完.
 - 每个里程碑结束时: 单元与模拟测试全绿, 端到端场景通过, 提交一次.
 
 计划层面没有待决问题 (原 E1 随虚拟机改由另一项工作构建而取消, E2 原为 systemd 相关问题, 已由 M8 的设计取代).
