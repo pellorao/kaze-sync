@@ -401,6 +401,6 @@ func runResolve(c *http.Client, base string, rep *report, o resolveOpts, w io.Wr
 			}
 			return 0
 		}
-		time.Sleep(resolvePoll)
+		time.Sleep(min(resolvePoll, time.Until(deadline))) // never past -wait
 	}
 }
