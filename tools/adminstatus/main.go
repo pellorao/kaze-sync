@@ -106,6 +106,7 @@ func main() {
 	flag.StringVar(&o.Action, "action", "", "-resolve: discard, overwrite or upload (upload only with -path)")
 	flag.BoolVar(&o.Save, "save", true, "-resolve discard: keep the local copy in .syncsaved (-save=false deletes it)")
 	flag.BoolVar(&o.Yes, "yes", false, "-resolve: submit the decision (without it only print what would be decided)")
+	flag.StringVar(&o.Approve, "approve", "", "-resolve -yes: the selection id the dry run printed; the submit stops if the held changes differ from it")
 	flag.DurationVar(&o.Wait, "wait", time.Minute, "-resolve -yes: how long to wait for the device to carry the decision out")
 	flag.Parse()
 	if *setup {

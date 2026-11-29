@@ -85,17 +85,28 @@ func (o rulesOpts) validate() error {
 	return nil
 }
 
-// folderID finds a folder's numeric id: a number as given, a name through the overview page's folder list.
+// folderID finds a folder's numeric id: a number as given, a name through the overview page's folder list. A number
+// that is also another folder's name is ambiguous and refused (-rules -apply deletes files on the server).
 func folderID(overview, folder string) (string, error) {
 	if isNumber(folder) {
-		return folder, nil
-	}
-	for _, m := range folderRowRe.FindAllStringSubmatch(overview, -1) {
-		if plain(m[2]) == folder {
-			return m[1], nil
+		// a number names the id; any other folder whose name has the same numeric value ("07" for 7) is a conflict
+		n, _ := strconv.ParseUint(folder, 10, 64)
+		for _, r := range rowsOf(folderRowRe, overview) {
+			if m, err := strconv.ParseUint(r[1], 10, 64); err == nil && m == n && r[0] != strconv.FormatUint(n, 10) {
+				return "", fmt.Errorf("folder %q is ambiguous (it is the id of folder %d and the name of folder %s %q): rename one of them", folder, n, r[0], r[1])
+			}
 		}
 	}
-	return "", fmt.Errorf("no folder named %q on the overview: give its numeric id", folder)
+	id, _, err := folderRef(overview, folder)
+	switch {
+	case err != nil && strings.Contains(err.Error(), "ambiguous"):
+		return "", err
+	case err != nil && isNumber(folder):
+		return folder, nil // not listed on the overview: use the number as given
+	case err != nil:
+		return "", fmt.Errorf("no folder named %q on the overview: give its numeric id", folder)
+	}
+	return id, nil
 }
 
 // preview is the server's answer to the dry run of a rule text.

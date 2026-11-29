@@ -25,6 +25,7 @@ type fakeAdmin struct {
 	refuse   bool
 	pvCount  int
 	failedTo string // restore-dir failed count
+	extra    bool   // folder 8 is named "7" and device 4 is named "3"
 }
 
 func newFakeAdmin() *fakeAdmin {
@@ -41,6 +42,9 @@ func (f *fakeAdmin) handler() http.Handler {
 		}
 		if f.folders {
 			w.Write([]byte(`<a href="/folders/7" aria-describedby="wf7">projects</a>`))
+		}
+		if f.extra {
+			w.Write([]byte(`<a href="/folders/8" aria-describedby="wf8">7</a><a class="dn" href="/devices/4">3</a>`))
 		}
 	})
 	mux.HandleFunc("GET /devices/3", func(w http.ResponseWriter, r *http.Request) {
@@ -274,4 +278,30 @@ func TestAdminUnknownVerb(t *testing.T) {
 	if code, _ := runAdminFake(t, newFakeAdmin(), "device-add", "-name", "bad name!", "-yes"); code != 2 {
 		t.Errorf("bad name accepted")
 	}
+}
+
+// A numeric reference that is one folder's id and another folder's name is ambiguous: no verb may pick either.
+func TestAdminAmbiguousRefs(t *testing.T) {
+	f := newFake2()
+	for _, args := range [][]string{
+		{"folder-delete", "-folder", "7", "-yes"},
+		{"device-map", "-device", "wsl", "-folder", "7", "-path", "/d", "-yes"},
+		{"device-revoke", "-device", "3", "-yes"},
+	} {
+		code, out := runAdminFake(t, f, args...)
+		if code != 2 || !strings.Contains(out, "ambiguous") || len(f.posts) != 0 {
+			t.Errorf("%v: code %d posts %v\n%s", args, code, f.posts, out)
+		}
+	}
+	// the unambiguous spellings still work
+	if code, out := runAdminFake(t, f, "folder-delete", "-folder", "projects", "-yes"); code != 0 || f.posts["/folders/7/delete"] == nil {
+		t.Errorf("by name: code %d\n%s", code, out)
+	}
+}
+
+// newFake2 lists folder 7 "projects" and an unmapped folder named "7" (id 8); device 3 "wsl" and a device named "3".
+func newFake2() *fakeAdmin {
+	f := newFakeAdmin()
+	f.extra = true
+	return f
 }
