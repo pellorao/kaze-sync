@@ -121,6 +121,12 @@ func main() {
 	if !strings.HasPrefix(strings.ToLower(*base), "https://") { // the password goes in the login form
 		fail(errors.New("-url must start with https://: the password is sent in the login request"))
 	}
+	if (o.On || ro.On) && (*asJSON || *rename != "" || (o.On && ro.On)) {
+		fail(errors.New("-resolve and -rules cannot be combined with -json, -rename or each other"))
+	}
+	if flag.NArg() > 0 && (o.On || ro.On || *asJSON || *rename != "") {
+		fail(errors.New("a verb cannot be combined with -resolve, -rules, -json or -rename"))
+	}
 	pw, err := readPassword(*pwfile)
 	if err != nil {
 		fail(err)
@@ -129,18 +135,12 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	if (o.On || ro.On) && (*asJSON || *rename != "" || (o.On && ro.On)) {
-		fail(errors.New("-resolve and -rules cannot be combined with -json, -rename or each other"))
-	}
 	ro.Folder = o.Folder
 	rep, err := collect(c, strings.TrimRight(*base, "/"), pw, *rename)
 	if err != nil {
 		fail(err)
 	}
 	if flag.NArg() > 0 {
-		if o.On || ro.On || *asJSON || *rename != "" {
-			fail(errors.New("a verb cannot be combined with -resolve, -rules, -json or -rename"))
-		}
 		os.Exit(runAdmin(c, strings.TrimRight(*base, "/"), flag.Args(), os.Stdout))
 	}
 	if ro.On {
