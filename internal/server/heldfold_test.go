@@ -112,3 +112,51 @@ func TestHeldFoldDepthWithRepeatedReports(t *testing.T) {
 		t.Errorf("folded at %d, although each repeated file would still occupy a row", k)
 	}
 }
+
+// A whole-scope or folded-directory decision carries the digest of the held changes the dialog drew (field snap). A
+// device that re-reports a held file under a folded directory after the dialog was drawn leaves every count as it
+// was, so only the digest shows that the approver did not see the new content: nothing is queued then.
+func TestResolveRefusesChangedHeldSnapshot(t *testing.T) {
+	t.Parallel()
+	l, it := heldEnv(t)
+	report := func(mtime int64) {
+		var items []proto.HeldItem
+		for _, d := range []string{"s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10"} {
+			for j := 0; j < 250; j++ {
+				x := it
+				x.Path = "d/" + d + "/f" + strconv.Itoa(j)
+				if d == "s3" && j == 7 {
+					x.MtimeNs = mtime
+				}
+				items = append(items, x)
+			}
+		}
+		l.heldReport(l.tb, l.f, items...)
+	}
+	report(7e9)
+	v, err := l.s.heldView(l.f, l.b)
+	if err != nil || v == nil || len(v.Groups) != 1 || v.Groups[0].Snap == "" {
+		t.Fatalf("view: %v %+v", err, v)
+	}
+	_, page := l.get(l.web, "/folders/"+itoa(l.f)+"?held="+itoa(l.b))
+	if !strings.Contains(page, `name="snap" value="`+v.Groups[0].Snap+`"`) {
+		t.Fatal("the dialog does not carry the snapshot digest")
+	}
+	form := func(snap string) url.Values {
+		return url.Values{"device": {itoa(l.b)}, "scope": {"d:D"}, "seen": {itoa(l.seq(l.f))}, "snap": {snap},
+			"dr": {"d/s3"}, "da": {"discard"}}
+	}
+	report(8e9) // the same counts, one held file edited again
+	l.post(l.web, "/folders/"+itoa(l.f)+"/resolve", form(v.Groups[0].Snap))
+	if acts, _ := l.pollActions(l.tb, l.f); len(acts) != 0 {
+		t.Fatalf("%d actions queued from a stale dialog", len(acts))
+	}
+	v2, _ := l.s.heldView(l.f, l.b)
+	if v2.Groups[0].Snap == v.Groups[0].Snap {
+		t.Fatal("the digest ignores a changed mtime")
+	}
+	l.post(l.web, "/folders/"+itoa(l.f)+"/resolve", form(v2.Groups[0].Snap))
+	if acts, _ := l.pollActions(l.tb, l.f); len(acts) != 250 {
+		t.Fatalf("%d actions from the current dialog, want 250", len(acts))
+	}
+}
