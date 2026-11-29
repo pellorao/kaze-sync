@@ -10,6 +10,11 @@
 //	go run ./tools/adminstatus -rules (-folder F | -global) -add LINE [-add LINE ...] [-apply]
 //	                                            # append exclusion rule lines; previews the files the save deletes, saves only with -apply
 //
+//	go run ./tools/adminstatus VERB [-yes] ...
+//	                                            # the other operations of the web pages, a dry run unless -yes; VERB is one of
+//	                                            # device-add, device-revoke, device-map, folder-new, folder-delete, settings,
+//	                                            # writectl, wc-ack, restore (see operations.md)
+//
 // The report also lists what the bell shows (errors and warnings), so an operator can name them to the user.
 //
 // The password is read only from the password file (default $XDG_CONFIG_HOME/kaze-sync/admin-password, which must
@@ -131,6 +136,12 @@ func main() {
 	rep, err := collect(c, strings.TrimRight(*base, "/"), pw, *rename)
 	if err != nil {
 		fail(err)
+	}
+	if flag.NArg() > 0 {
+		if o.On || ro.On || *asJSON || *rename != "" {
+			fail(errors.New("a verb cannot be combined with -resolve, -rules, -json or -rename"))
+		}
+		os.Exit(runAdmin(c, strings.TrimRight(*base, "/"), flag.Args(), os.Stdout))
 	}
 	if ro.On {
 		os.Exit(runRules(c, strings.TrimRight(*base, "/"), ro, os.Stdout))
