@@ -19,6 +19,7 @@ type rulesOpts struct {
 	Global bool
 	Add    []string
 	Apply  bool
+	Show   bool // print the saved rules; -add is then optional
 }
 
 // stringList is a repeatable string flag.
@@ -78,8 +79,8 @@ func (o rulesOpts) validate() error {
 	switch {
 	case o.Global == (o.Folder != ""):
 		return errors.New("-rules needs exactly one of -folder and -global")
-	case len(o.Add) == 0:
-		return errors.New("-rules needs at least one -add LINE")
+	case len(o.Add) == 0 && !o.Show:
+		return errors.New("-rules needs at least one -add LINE (or -show)")
 	}
 	return nil
 }
@@ -172,8 +173,14 @@ func runRules(c *http.Client, base string, o rulesOpts, w io.Writer) int {
 		say("adminstatus: %v", err)
 		return 2
 	}
+	if o.Show {
+		say("%s", old)
+	}
 	text, added := appendRules(old, o.Add)
 	say("%s: %d line(s) saved now", label, len(strings.Split(old, "\n"))-btoi(old == ""))
+	if len(added) == 0 && len(o.Add) == 0 {
+		return 0
+	}
 	if len(added) == 0 {
 		say("nothing to add: every given line is already there")
 		return 0

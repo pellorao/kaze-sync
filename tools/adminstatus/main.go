@@ -90,6 +90,7 @@ func main() {
 	)
 	flag.BoolVar(&ro.On, "rules", false, "append lines to exclusion rules (needs -folder or -global, and -add); a dry run unless -apply")
 	flag.BoolVar(&ro.Global, "global", false, "-rules: the global rules instead of a folder's")
+	flag.BoolVar(&ro.Show, "show", false, "-rules: print the saved rules first (then -add is optional)")
 	flag.Var((*stringList)(&ro.Add), "add", "-rules: a rule line to append (repeatable); lines already there are skipped")
 	flag.BoolVar(&ro.Apply, "apply", false, "-rules: save the new rules (without it only preview the files the save would delete)")
 	flag.BoolVar(&o.On, "resolve", false, "decide held changes (needs -folder, -device, -action and -scope or -path); a dry run unless -yes")
