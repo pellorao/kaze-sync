@@ -98,7 +98,7 @@ func (f *Folder) thaw(keepDirty bool, scopes ...string) error {
 	if len(free) == 0 {
 		return nil
 	}
-	if err := f.DB.thaw(free, keepDirty, low); err != nil {
+	if err := f.DB.thaw(free, keepDirty, f.unsentScopes(), low); err != nil {
 		return err
 	}
 	f.thawed(free, low)
@@ -245,9 +245,6 @@ func (f *Folder) setSince(items []*item) {
 // unsent file is enough to clear the since; without this the first change after another device's write would
 // carry the old since and be refused (design 2.8.6).
 func (f *Folder) endScan(items []*item, whole bool, failed error) {
-	if c := f.DB.metaInt("cursor"); c != f.DB.metaInt("scanc") {
-		f.DB.setMeta("scanc", c)
-	}
 	unsent := map[string]bool{}
 	unsentF := map[string]bool{} // unsent single-writer files whose scope is not their directory's (a setting on the file itself)
 	note := func(p string) {
@@ -307,6 +304,28 @@ func (f *Folder) endScan(items []*item, whole bool, failed error) {
 		f.unsentFiles[p] = true
 	}
 	f.clearDirty()
+	// The scan's cursor becomes the since of later changes only when no scope without a since has changes unsent
+	// (young files, files changed while read, failed uploads): such a change began at an older cursor, and the
+	// since it will get is min(scanc, cursor), so scanc stays behind (design 2.8.6).
+	if !f.sinceHeldBack() {
+		if c := f.DB.metaInt("cursor"); c != f.DB.metaInt("scanc") {
+			f.DB.setMeta("scanc", c)
+		}
+	}
+}
+
+// unsentScopes returns the scopes that have changes unsent now, or all scopes marked dirty when unsent changes may be
+// anywhere (unsentAll): their dirty marks must survive a thaw.
+func (f *Folder) unsentScopes() map[string]bool {
+	out := map[string]bool{}
+	if f.unsentAll {
+		for id := range f.DB.metaPrefix("dirty:") {
+			out[id] = true
+		}
+		return out
+	}
+	f.eachUnsentScope(func(id, _ string) bool { out[id] = true; return true })
+	return out
 }
 
 // clearDirty clears the since of each scope with no unsent directory of its own and no freeze, so that a scope

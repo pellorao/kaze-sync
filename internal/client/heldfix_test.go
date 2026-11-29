@@ -22,7 +22,7 @@ func TestSettleHeldDropsUnlinked(t *testing.T) {
 	if err := db.putUnlinked(unlinkedRow{Path: "l", Seq: 1, Hash: make([]byte, 32)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := db.settleHeld([]string{"l"}, map[string]bool{}, map[string]heldDel{"l": {}}, nil); err != nil {
+	if _, _, _, err := db.settleHeld([]string{"l"}, map[string]bool{}, map[string]heldDel{"l": {}}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if rows, _ := db.unlinked(); len(rows) != 0 {
@@ -48,7 +48,7 @@ func TestSettleHeldKeepBaseDropsUnlinked(t *testing.T) {
 	if err := db.apply([]localRow{{Path: "l", Hash: make([]byte, 32), Blocks: []byte{}}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := db.settleHeld([]string{"l"}, map[string]bool{"l": true}, map[string]heldDel{"l": {}}, nil); err != nil {
+	if _, _, _, err := db.settleHeld([]string{"l"}, map[string]bool{"l": true}, map[string]heldDel{"l": {}}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := db.unlinked()
