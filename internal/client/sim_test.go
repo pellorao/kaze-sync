@@ -29,6 +29,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -192,6 +193,23 @@ type sim struct {
 	steps   []string         // the last steps, for the failure report
 	decided int
 	frozens int
+
+	stable       time.Duration // Folder.Stable of the engines: 0 uploads every change at the next scan
+	overReported int           // refusals for a stale since that only a since smaller than needed caused (design 2.8.6 accepts them)
+	closeOwn     bool          // the caller closes the state databases after the run (sim_mc_test.go), none wait for the test's end
+}
+
+// folderIDs are the folders the clients map.
+func (s *sim) folderIDs() []int64 {
+	var out []int64
+	for _, c := range s.clients {
+		for _, sf := range c.folders {
+			if !slices.Contains(out, sf.id) {
+				out = append(out, sf.id)
+			}
+		}
+	}
+	return out
 }
 
 const (
@@ -320,10 +338,12 @@ func (s *sim) open(c *simClient, sf *simFolder) {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	cleanupOnce(s.t, func() { db.Close() })
+	if !s.closeOwn {
+		cleanupOnce(s.t, func() { db.Close() })
+	}
 	sf.rules, sf.cfgVer = s.rules[sf.id], s.cfgVer[sf.id]
 	f := NewFolder(simConfig(sf.id, sf.rules), crashFS{sf.mem, s.crash}, db, c.api, false)
-	f.Stable, f.DeviceName = 0, c.name
+	f.Stable, f.DeviceName = s.stable, c.name
 	f.Now = func() time.Time { return s.now.Add(c.skew) }
 	sf.f, sf.synced = f, false
 }
@@ -700,7 +720,7 @@ func (s *sim) settle() {
 	}
 	// No data loss.
 	held := map[string]bool{}
-	for fid := int64(1); fid <= simFolders; fid++ {
+	for _, fid := range s.folderIDs() {
 		db := s.e.folderDB(fid)
 		for _, q := range []string{`SELECT hash FROM files WHERE hash IS NOT NULL`, `SELECT hash FROM versions WHERE hash IS NOT NULL`} {
 			rows, err := db.Query(q)
