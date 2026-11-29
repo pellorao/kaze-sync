@@ -7,6 +7,8 @@
 //	go run ./tools/adminstatus -rename OLD=NEW  # rename a device (design 2.5), then print the state as above
 //	go run ./tools/adminstatus -resolve -folder F -device D (-scope S | -path P) -action discard|overwrite|upload [-save=false] [-yes] [-wait 60s]
 //	                                            # decide the changes a device holds (design 2.8.11); a dry run unless -yes
+//	go run ./tools/adminstatus -rules (-folder F | -global) -add LINE [-add LINE ...] [-apply]
+//	                                            # append exclusion rule lines; previews the files the save deletes, saves only with -apply
 //
 // The report also lists what the bell shows (errors and warnings), so an operator can name them to the user.
 //
@@ -84,9 +86,15 @@ func main() {
 		setup  = flag.Bool("setup", false, "read the password from stdin and store it in -pwfile (mode 0600)")
 		rename = flag.String("rename", "", "rename a device first: OLD=NEW")
 		o      resolveOpts
+		ro     rulesOpts
 	)
+	flag.BoolVar(&ro.On, "rules", false, "append lines to exclusion rules (needs -folder or -global, and -add); a dry run unless -apply")
+	flag.BoolVar(&ro.Global, "global", false, "-rules: the global rules instead of a folder's")
+	flag.BoolVar(&ro.Show, "show", false, "-rules: print the saved rules first (then -add is optional)")
+	flag.Var((*stringList)(&ro.Add), "add", "-rules: a rule line to append (repeatable); lines already there are skipped")
+	flag.BoolVar(&ro.Apply, "apply", false, "-rules: save the new rules (without it only preview the files the save would delete)")
 	flag.BoolVar(&o.On, "resolve", false, "decide held changes (needs -folder, -device, -action and -scope or -path); a dry run unless -yes")
-	flag.StringVar(&o.Folder, "folder", "", "-resolve: folder id or name")
+	flag.StringVar(&o.Folder, "folder", "", "-resolve and -rules: folder id or name")
 	flag.StringVar(&o.Device, "device", "", "-resolve: device id or name")
 	flag.StringVar(&o.Scope, "scope", "", "-resolve: the held scope (e.g. d:PROJ-X, or its path as the dialog shows it): the action covers every held change in it")
 	flag.StringVar(&o.Path, "path", "", "-resolve: a held path, or a directory (every held change under it), decided row by row")
@@ -116,12 +124,16 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	if o.On && (*asJSON || *rename != "") {
-		fail(errors.New("-resolve cannot be combined with -json or -rename"))
+	if (o.On || ro.On) && (*asJSON || *rename != "" || (o.On && ro.On)) {
+		fail(errors.New("-resolve and -rules cannot be combined with -json, -rename or each other"))
 	}
+	ro.Folder = o.Folder
 	rep, err := collect(c, strings.TrimRight(*base, "/"), pw, *rename)
 	if err != nil {
 		fail(err)
+	}
+	if ro.On {
+		os.Exit(runRules(c, strings.TrimRight(*base, "/"), ro, os.Stdout))
 	}
 	if o.On {
 		os.Exit(runResolve(c, strings.TrimRight(*base, "/"), rep, o, os.Stdout))
