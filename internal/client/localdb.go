@@ -337,7 +337,7 @@ func (l *localDB) heldDeletes() (map[string]heldDel, error) {
 // deletion stays) with, unless keepBase has the path, their base rows, and thaws as thaw does the scopes of frozen
 // (with their freeze cursors) that the settled deletions were in (dels) and that have nothing held left. It returns the
 // paths settled, and the scopes thawed and the cursor they were read back to.
-func (l *localDB) settleHeld(paths []string, keepBase map[string]bool, dels map[string]heldDel, frozen map[string]int64) (done, free []string, low int64, err error) {
+func (l *localDB) settleHeld(paths []string, keepBase map[string]bool, dels map[string]heldDel, frozen map[string]int64, keep map[string]bool) (done, free []string, low int64, err error) {
 	tx, err := l.db.Begin()
 	if err != nil {
 		return nil, nil, 0, err
@@ -372,7 +372,7 @@ func (l *localDB) settleHeld(paths []string, keepBase map[string]bool, dels map[
 			return nil, nil, 0, err
 		}
 		if free, low = freeScopes(cand, busy); len(free) > 0 {
-			if err := thawTx(tx, free, false, low); err != nil {
+			if err := thawTx(tx, free, false, keep, low); err != nil {
 				return nil, nil, 0, err
 			}
 		}
@@ -403,7 +403,7 @@ func heldScopes(q interface {
 }
 
 // lowerCursorSQL moves the cursor and the freeze cursors that are further on than ?1 back to it.
-const lowerCursorSQL = `UPDATE meta SET value=?1 WHERE (key='cursor' OR key LIKE 'frozen:%') AND value>?1`
+const lowerCursorSQL = `UPDATE meta SET value=?1 WHERE (key IN ('cursor','scanc') OR key LIKE 'frozen:%') AND value>?1`
 
 // lowerCursor moves the cursor, and the freeze cursors with it, back to v where they are further on.
 func (l *localDB) lowerCursor(v int64) error {
@@ -411,26 +411,27 @@ func (l *localDB) lowerCursor(v int64) error {
 	return err
 }
 
-// thaw drops the freezes of scopes, and unless keepDirty their dirty marks, and lowers the cursors to v, in one
+// thaw drops the freezes of scopes, and unless keepDirty (or the scope is in keep) their dirty marks, and lowers the cursors to v, in one
 // transaction.
-func (l *localDB) thaw(scopes []string, keepDirty bool, v int64) error {
+func (l *localDB) thaw(scopes []string, keepDirty bool, keep map[string]bool, v int64) error {
 	tx, err := l.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := thawTx(tx, scopes, keepDirty, v); err != nil {
+	if err := thawTx(tx, scopes, keepDirty, keep, v); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func thawTx(tx *sql.Tx, scopes []string, keepDirty bool, v int64) error {
+// keep names the scopes whose dirty mark stays whatever keepDirty says: they still have changes unsent (design 2.8.6).
+func thawTx(tx *sql.Tx, scopes []string, keepDirty bool, keep map[string]bool, v int64) error {
 	for _, sc := range scopes {
 		if _, err := tx.Exec(`DELETE FROM meta WHERE key=?`, "frozen:"+sc); err != nil {
 			return err
 		}
-		if keepDirty {
+		if keepDirty || keep[sc] {
 			continue
 		}
 		if _, err := tx.Exec(`DELETE FROM meta WHERE key=?`, "dirty:"+sc); err != nil {

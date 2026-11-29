@@ -87,19 +87,27 @@ func (s *sim) logCommit(who string, reqBody, respBody []byte) {
 		Results []struct {
 			Status string
 			Seq    int64
+			Reason string
+			Owner  *struct {
+				Cond string
+				Ref  int64
+			}
 		}
 	}
 	if json.Unmarshal(reqBody, &req) != nil || json.Unmarshal(respBody, &resp) != nil || len(resp.Results) != len(req.Ops) {
 		return
 	}
 	now := s.srvNow()
-	var fresh []int // the ops that wrote a new row
+	var fresh, refused []int // the ops that wrote a new row; those refused for ownership
 	for i, r := range resp.Results {
 		if r.Status == "ok" && r.Seq > s.maxSeq[req.Folder] {
 			fresh = append(fresh, i)
 		}
+		if r.Status == "rejected" && r.Reason == "owner" {
+			refused = append(refused, i)
+		}
 	}
-	if len(fresh) == 0 {
+	if len(fresh) == 0 && len(refused) == 0 {
 		return
 	}
 	rules := s.rules[req.Folder]
@@ -121,6 +129,36 @@ func (s *sim) logCommit(who string, reqBody, respBody []byte) {
 		g.ops, g.since, g.resolve = append(g.ops, i), min(g.since, op.Since), g.resolve && op.Resolve
 	}
 	sort.Strings(ids)
+	for _, id := range ids { // (1c) a refusal has a cause in the rules, and (1d) counts the ones only a since too small caused
+		g := groups[id]
+		k := -1
+		for _, i := range refused {
+			if _, ok := groupHas(g.ops, i); ok {
+				k = i
+				break
+			}
+		}
+		if k < 0 {
+			continue
+		}
+		if g.resolve {
+			s.fail("%s's decision on %s in folder %d was refused for ownership", who, req.Ops[k].Path, req.Folder)
+			continue
+		}
+		if cause, _ := s.cause(req.Folder, who, id, g.since, req.Ops[g.ops[0]].Path, now); cause == "" {
+			s.fail("scope %s of folder %d: %s's commit of %s with since %d was refused, but the rules allow it", id, req.Folder, who, req.Ops[k].Path, g.since)
+		}
+		if o := resp.Results[k].Owner; o != nil && o.Cond == "stale" {
+			began := true // every change of the group began after the device had applied the write it was refused for
+			for _, i := range g.ops {
+				e, ok := s.edit[s.editKey(who, req.Folder, req.Ops[i].Path)]
+				began = began && ok && e >= o.Ref
+			}
+			if began {
+				s.overReported++
+			}
+		}
+	}
 	for _, id := range ids {
 		g := groups[id]
 		wrote := false
@@ -161,6 +199,16 @@ func groupHas(ops []int, i int) (int, bool) {
 
 // checkGroup is invariant (1) and (2): a write was accepted in a scope, so the rules must have allowed it.
 func (s *sim) checkGroup(folder int64, who, id string, since int64, first string, now time.Time) {
+	if cause, rewound := s.cause(folder, who, id, since, first, now); cause != "" && !rewound {
+		s.fail("%s", cause)
+	}
+}
+
+// cause is the model of the ownership check (design 2.8.3): why a write by who in scope id of a folder, with the
+// since and first path of its group, is concurrent or illegal, "" when the rules allow it. rewound marks a cause of
+// the time window only while the server's clock went back past the window's row: the server may stop its walk
+// before that row, so such a write is not checked when accepted.
+func (s *sim) cause(folder int64, who, id string, since int64, first string, now time.Time) (cause string, rewound bool) {
 	rules := s.rules[folder]
 	_, mode, owner := simScope(rules, first)
 	window := time.Duration(s.window) * time.Second
@@ -171,7 +219,7 @@ func (s *sim) checkGroup(folder int64, who, id string, since int64, first string
 	switch mode {
 	case "exclusive":
 		if who != s.clients[owner].name {
-			s.fail("exclusive scope %s of folder %d is owned by %s, but %s wrote it", id, folder, s.clients[owner].name, who)
+			return fmt.Sprintf("exclusive scope %s of folder %d is owned by %s, but %s wrote it", id, folder, s.clients[owner].name, who), false
 		}
 	case "free":
 		var last *acc
@@ -181,7 +229,7 @@ func (s *sim) checkGroup(folder int64, who, id string, since int64, first string
 			}
 		}
 		if last != nil && inWindow(*last) {
-			s.fail("free file %s of folder %d: %s wrote it within the window after %s (seq %d)", first, folder, who, last.who, last.seq)
+			return fmt.Sprintf("free file %s of folder %d: %s wrote it within the window after %s (seq %d)", first, folder, who, last.who, last.seq), false
 		}
 	default:
 		var last *acc
@@ -203,22 +251,19 @@ func (s *sim) checkGroup(folder int64, who, id string, since int64, first string
 		low := max(since, lastOwn)
 		for _, w := range rows {
 			if w.who != who && w.seq > low {
-				s.fail("single scope %s of folder %d: %s wrote with since %d (own %d) but %s wrote seq %d before (stale)", id, folder, who, since, lastOwn, w.who, w.seq)
-				break
+				return fmt.Sprintf("single scope %s of folder %d: %s wrote with since %d (own %d) but %s wrote seq %d before (stale)", id, folder, who, since, lastOwn, w.who, w.seq), false
 			}
 		}
-		rewound := false // a later row that looks older: the clock went back, and the walk may stop before the window's row (design: not checked while rewound)
-		if last != nil {
-			for _, w := range s.hist[folder] {
+		if last != nil && inWindow(*last) {
+			for _, w := range s.hist[folder] { // a later row that looks older: the clock went back
 				if w.seq > last.seq && now.Sub(w.at) >= window {
 					rewound = true
 				}
 			}
-		}
-		if last != nil && !rewound && inWindow(*last) {
-			s.fail("single scope %s of folder %d: %s wrote %v after %s's write (seq %d), inside the window of %ds", id, folder, who, now.Sub(last.at), last.who, last.seq, s.window)
+			return fmt.Sprintf("single scope %s of folder %d: %s wrote %v after %s's write (seq %d), inside the window of %ds", id, folder, who, now.Sub(last.at), last.who, last.seq, s.window), rewound
 		}
 	}
+	return "", false
 }
 
 func (s *sim) editKey(who string, folder int64, path string) string {

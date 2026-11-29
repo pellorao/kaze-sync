@@ -308,6 +308,7 @@ func TestUnstableFileIsNotForgottenAfterAPullOnlyTask(t *testing.T) {
 	t.Parallel()
 	e := newCEnv(t)
 	f := e.newFolder("One")
+	e.setRule(f, simRule{Mode: proto.ModeFree}, nil) // not about write control: in a single-writer scope the peer's write would make x.txt stale, rightly (design 2.8.3)
 	var roots [2]string
 	for i := range roots {
 		dev, api := e.newDevice()

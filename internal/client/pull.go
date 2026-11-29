@@ -162,7 +162,7 @@ func (f *Folder) settleHeld(ctx context.Context, dels map[string]heldDel, delete
 	for p, excl := range deleted {
 		keepBase[p] = excl || f.excluded(p)
 	}
-	done, free, low, err := f.DB.settleHeld(slices.Collect(maps.Keys(deleted)), keepBase, dels, f.frozen)
+	done, free, low, err := f.DB.settleHeld(slices.Collect(maps.Keys(deleted)), keepBase, dels, f.frozen, f.unsentScopes())
 	if err != nil {
 		return false, err
 	}
