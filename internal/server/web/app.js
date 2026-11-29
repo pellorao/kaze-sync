@@ -489,13 +489,15 @@
   document.addEventListener("close", (e) => { if (e.target.tagName === "DIALOG") flush(); }, true); // an update held back while a dialog was open comes now
   // The decision dialog stays open while a device carries out the decisions it was given: it takes the new list in
   // place as long as the user has not started choosing rows.
+  let heldSeq = 0, refreshSeq = 0; // request numbers: a response that is not from the newest request is dropped
   async function refreshHeld() {
     const d = $("dialog#dlg-held[open]");
     if (!d || !$("[data-waiting]", d) || $$(".held-rows select", d).some((s) => s.value) || $(".held-rows input[data-sel]:checked", d)) return;
-    let r;
-    try { r = await fetch(location.href, { credentials: "same-origin" }); } catch (e) { return; }
-    if (!r.ok) return;
-    const nu = $("#dlg-held .dlg-b", new DOMParser().parseFromString(await r.text(), "text/html"));
+    const mine = ++heldSeq;
+    let r, text;
+    try { r = await fetch(location.href, { credentials: "same-origin" }); if (r.ok) text = await r.text(); } catch (e) { return; }
+    if (mine !== heldSeq || text === undefined) return;
+    const nu = $("#dlg-held .dlg-b", new DOMParser().parseFromString(text, "text/html"));
     const cur = $(".dlg-b", d);
     if (nu && cur && d.open) cur.replaceChildren(...Array.from(nu.childNodes).map((n) => document.importNode(n, true)));
     $$(".held-grp", d).forEach(bulkState);
@@ -521,11 +523,17 @@
   async function refresh() {
     if (busy()) { dirty = true; refreshHeld(); return; }
     dirty = false;
-    let r;
-    try { r = await fetch(liveURL, { credentials: "same-origin", headers: main && main.dataset.folder ? { "X-Live": "1" } : {} }); } catch (e) { return; }
-    if (r.redirected && new URL(r.url).pathname === "/login") { location.href = "/login"; return; }
-    if (!r.ok || busy()) { dirty = true; return; }
-    const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+    const mine = ++refreshSeq;
+    let r, text;
+    try {
+      r = await fetch(liveURL, { credentials: "same-origin", headers: main && main.dataset.folder ? { "X-Live": "1" } : {} });
+      if (mine !== refreshSeq) return; // a newer refresh was started: its response is the one to draw
+      if (r.redirected && new URL(r.url).pathname === "/login") { location.href = "/login"; return; }
+      if (r.ok) text = await r.text();
+    } catch (e) { return; }
+    if (mine !== refreshSeq) return;
+    if (text === undefined || busy()) { dirty = true; return; }
+    const doc = new DOMParser().parseFromString(text, "text/html");
     for (const cur of $$("[data-live]")) {
       const nu = $(`[data-live="${cur.dataset.live}"]`, doc);
       if (!nu) continue;
