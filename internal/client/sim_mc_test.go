@@ -195,7 +195,8 @@ func newMCEnv(t *testing.T) *mcEnv {
 }
 
 // empty removes every file and version of the folder, so that a run starts as in a new folder (only the seqs go on
-// from the last run's): creating a folder costs as much as a short run.
+// from the last run's, and the blob store keeps its blocks; run writes contents no run before had): creating a
+// folder costs as much as a short run.
 func (m *mcEnv) empty() {
 	db := m.e.folderDB(m.fid)
 	defer db.Close()
@@ -269,7 +270,9 @@ func (m *mcEnv) run(sc mcScript, window int64, crashAt int, after bool) (out mcR
 			if st.act == 'y' {
 				p = "b.txt"
 			}
-			mcWrite(sf.mem, p, fmt.Sprintf("dev%d write %d", st.dev, edits[st.dev]))
+			// The run number makes every content new to the blob store, which empty leaves: else a replay finds the
+			// blocks of the runs before, sends no upload, and the crash sweep never reaches the upload request.
+			mcWrite(sf.mem, p, fmt.Sprintf("run %d dev%d write %d", m.runs, st.dev, edits[st.dev]))
 			if st.act == 'y' { // modified now: the scans leave it until it is mcStable old
 				sf.mem.SetMeta(p, s.now.UnixNano(), false)
 			}
