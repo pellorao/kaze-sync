@@ -25,7 +25,7 @@ type resolveOpts struct {
 }
 
 // resolvePoll is how often the dialog is read again while waiting for the device to carry a decision out.
-var resolvePoll = 2 * time.Second
+var resolvePoll = 10 * time.Second // each poll loads the whole folder page: a long interval keeps a big folder cheap
 
 // heldRow is a row of the decision dialog: one held change, or a folded directory of them.
 type heldRow struct {
@@ -276,7 +276,7 @@ func pageOf(c *http.Client, u string) (string, error) {
 }
 
 // state of a submitted plan in a fresh dialog: gone, waiting (decided, the device has not carried it out) or open.
-func (o resolveOpts) state(p plan, groups []heldGroup) string {
+func planState(p plan, groups []heldGroup) string {
 	var g *heldGroup
 	for i := range groups {
 		if groups[i].Scope == p.g.Scope {
@@ -368,7 +368,7 @@ func runResolve(c *http.Client, base string, rep *report, o resolveOpts, w io.Wr
 			return 2
 		}
 		resp.Body.Close()
-		if resp.StatusCode != http.StatusSeeOther {
+		if !accepted(resp) {
 			fmt.Fprintf(w, "adminstatus: the server refused the decision for %s: status %d\n", p.g.Scope, resp.StatusCode)
 			return 2
 		}
@@ -385,7 +385,7 @@ func runResolve(c *http.Client, base string, rep *report, o resolveOpts, w io.Wr
 		left := 0
 		after := parseHeld(page, folder)
 		for i, p := range plans {
-			if states[i] = o.state(p, after); states[i] != "gone" {
+			if states[i] = planState(p, after); states[i] != "gone" {
 				left++
 			}
 		}
@@ -401,6 +401,6 @@ func runResolve(c *http.Client, base string, rep *report, o resolveOpts, w io.Wr
 			}
 			return 0
 		}
-		time.Sleep(resolvePoll)
+		time.Sleep(min(resolvePoll, time.Until(deadline))) // never past -wait
 	}
 }

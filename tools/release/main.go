@@ -160,17 +160,20 @@ func release(source, out string) error {
 	}
 	fmt.Println()
 	if prune {
-		pruneDist(filepath.Dir(out), 2, func(tag string) bool { return onGitHub(source, tag) })
+		pruneDist(filepath.Dir(out), func(tag string) bool { return onGitHub(source, tag) })
 	}
 	return nil
 }
 
+// keepDist is how many of the newest dist/vX.Y.Z directories a release keeps.
+const keepDist = 2
+
 var distDirRE = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)$`)
 
-// pruneDist removes all but the newest keep dist/vX.Y.Z directories, except
+// pruneDist removes all but the newest keepDist dist/vX.Y.Z directories, except
 // those whose release is not on GitHub (published reports whether it is):
 // those are kept and named so the maintainer can upload them first.
-func pruneDist(dist string, keep int, published func(tag string) bool) {
+func pruneDist(dist string, published func(tag string) bool) {
 	entries, err := os.ReadDir(dist)
 	if err != nil {
 		return
@@ -199,7 +202,7 @@ func pruneDist(dist string, keep int, published func(tag string) bool) {
 		}
 		return false
 	})
-	for i := keep; i < len(vs); i++ {
+	for i := keepDist; i < len(vs); i++ {
 		if !published(vs[i].name) {
 			fmt.Printf("Kept dist/%s: no GitHub release found (upload it, then delete the directory)\n", vs[i].name)
 			continue

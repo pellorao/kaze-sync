@@ -595,7 +595,7 @@ func (f *Folder) discard(ctx context.Context, h heldRow, exists bool, act proto.
 	}
 	cur := res[0].Current
 	if act.Expect != nil { // the server version must still be the one the user saw (0: the server has no entry)
-		var seq int64
+		seq := res[0].Seq // a deleted path has no Current: the probe's ok result carries the tombstone's seq (0: no entry)
 		if cur != nil {
 			seq = cur.Seq
 		}

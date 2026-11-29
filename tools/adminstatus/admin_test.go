@@ -14,18 +14,19 @@ import (
 // fakeAdmin plays the pages and handlers the verbs use. Every POST is recorded; refuse makes the POSTs answer 409
 // with an error page.
 type fakeAdmin struct {
-	mu       sync.Mutex
-	posts    map[string]url.Values
-	devices  bool // device 3 "wsl" is listed
-	mapped   bool // wsl maps folder 7 at /data
-	folders  bool // folder 7 "projects" is listed
-	keep     int
-	tz       string
-	window   int
-	refuse   bool
-	pvCount  int
-	failedTo string // restore-dir failed count
-	extra    bool   // folder 8 is named "7" and device 4 is named "3"
+	mu        sync.Mutex
+	posts     map[string]url.Values
+	devices   bool // device 3 "wsl" is listed
+	mapped    bool // wsl maps folder 7 at /data
+	folders   bool // folder 7 "projects" is listed
+	keep      int
+	tz        string
+	window    int
+	refuse    bool
+	loggedOut bool // POSTs redirect to /login, as the server does when the session is gone
+	pvCount   int
+	failedTo  string // restore-dir failed count
+	extra     bool   // folder 8 is named "7" and device 4 is named "3"
 }
 
 func newFakeAdmin() *fakeAdmin {
@@ -78,6 +79,10 @@ func (f *fakeAdmin) handler() http.Handler {
 			defer f.mu.Unlock()
 			r.ParseForm()
 			f.posts[r.URL.Path] = r.PostForm
+			if f.loggedOut {
+				http.Redirect(w, r, "/login", http.StatusSeeOther)
+				return
+			}
 			if f.refuse {
 				w.WriteHeader(http.StatusConflict)
 				w.Write([]byte(`<p class="err-msg">folder is mapped</p>`))
@@ -304,4 +309,14 @@ func newFake2() *fakeAdmin {
 	f := newFakeAdmin()
 	f.extra = true
 	return f
+}
+
+// A POST answered by a redirect to /login (the session is gone) is no success.
+func TestAdminSessionGone(t *testing.T) {
+	f := newFakeAdmin()
+	f.loggedOut = true
+	code, out := runAdminFake(t, f, "folder-new", "-name", "fresh", "-yes")
+	if code != 2 || !strings.Contains(out, "session is gone") || strings.Contains(out, "id 9") {
+		t.Errorf("code %d\n%s", code, out)
+	}
 }

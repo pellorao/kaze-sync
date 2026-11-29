@@ -392,3 +392,36 @@ func TestDiscardStaleServerVersion(t *testing.T) {
 		t.Fatalf("held after the refused discard: %+v", rows)
 	}
 }
+
+// A discard decided against a server copy another device has deleted: the dialog's version is the tombstone's seq,
+// which the probe returns in Result.Seq (Current is absent), so the discard takes the deletion.
+func TestDiscardAgainstServerTombstone(t *testing.T) {
+	t.Parallel()
+	_, _, g1, g2, _ := pair(t)
+	g1.put("b.txt", []byte("base"))
+	g1.scan()
+	g2.sync()
+	g1.fs.Remove("b.txt")
+	g1.scan()
+	g2.put("b.txt", []byte("local"))
+	g2.sync()
+	h, _ := g2.f.DB.held()
+	if len(h) != 1 {
+		t.Fatalf("held on dev2: %+v", h)
+	}
+	res, err := g2.f.probe(context.Background(), false, "b.txt")
+	if err != nil || res[0].Current != nil || res[0].Seq == 0 {
+		t.Fatalf("probe of a deleted path: %+v, %v", res, err)
+	}
+	seq := res[0].Seq
+	act := proto.Action{Path: "b.txt", Action: ActDiscard, Expect: &seq, Size: h[0].Size, MtimeNs: h[0].MtimeNs, Save: false}
+	if err := g2.f.Resolve(context.Background(), act); err != nil {
+		t.Fatal(err)
+	}
+	if rows, _ := g2.f.DB.held(); len(rows) != 0 {
+		t.Fatalf("still held after the discard: %+v", rows)
+	}
+	if _, ok := g2.read("b.txt"); ok {
+		t.Fatal("b.txt still on dev2 after taking the server's deletion")
+	}
+}
