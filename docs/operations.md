@@ -152,6 +152,7 @@ kaze-syncd export DIR [--data DIR] [--folder NAME|ID] [--at "2026-11-02 12:00[:0
 go run ./tools/adminstatus -setup                      # 一次: 从标准输入读密码, 存入 ~/.config/kaze-sync/admin-password (0600)
 go run ./tools/adminstatus -url https://HOST:PORT [-ca CA.pem | -fp sha256:HEX] [-expect 0.4.0] [-json] [-rename OLD=NEW]
 go run ./tools/adminstatus -resolve -folder F -device D (-scope S | -path P) -action discard|overwrite|upload [-save=false] [-yes] [-wait 60s]
+go run ./tools/adminstatus -rules (-folder F | -global) -add LINE [-add LINE ...] [-apply]
 ```
 
 - 密码只从密码文件读 (`-pwfile` 改路径; 文件必须是普通文件且权限为 0600, 否则拒绝), 不进命令行, 环境变量, 输出或日志. `-setup` 在终端上关闭回显.
@@ -160,6 +161,7 @@ go run ./tools/adminstatus -resolve -folder F -device D (-scope S | -path P) -ac
 - `-rename OLD=NEW`: 登录后先把总览上名为 `OLD` 的设备改名为 `NEW` (与设备页的 "设备改名" 同一个表单, design 2.5), 再按上面检查并打印; 名字不合规或重名时退出码 2, 并给出页面上的错误. 给不开浏览器又不能把密码交给别人的场合用 (例如由自动化代管理员改名).
 - `-resolve`: 替设备处理它冻结的待处理改动 (写入控制, design 2.8.11), 即铃铛里 "Handle..." 那条的对话框. 提交的是对话框同一个表单 (`POST /folders/{id}/resolve`), 服务端没有第二个入口. `-folder` 是文件夹 id 或铃铛里显示的名字, `-device` 是设备名或 id, `-action` 是 `discard`, `overwrite` 或 `upload`. 范围二选一: `-scope` 给待处理范围 (如 `d:PROJ-X`, 或对话框里显示的路径 `/proj-x`), 动作对该范围内服务端自读页面起没变过的全部改动生效 (对话框的整范围按钮, 没有整范围的 `upload`); `-path` 给一个文件或目录, 只对其下的改动逐行处理 (`upload` 只能这样用, 且该行的上传在页面上要可选). 两项都不给就拒绝: 不会一次决定设备的全部待处理. 对话框只画了一部分行 (按目录折叠或超过行数上限) 的范围不接受 `-path`, 改用 `-scope`. `-save` 默认开, 丢弃时本地副本移到 `.syncsaved` (与对话框的勾选框一致), `-save=false` 则直接删除.
 - `-resolve` 默认只预演: 打印会处理的范围, 动作和路径 (最多 20 条), 不提交. 加 `-yes` 才提交, 之后每 2 秒重读对话框和铃铛, 最多等 `-wait` (默认 60 秒), 等设备执行并上报, 直到条目消失. 退出码 0: 条目已消失 (或只是预演); 1: 没有匹配的改动, 或超时后条目还在 (设备离线或还没执行时报 "decision accepted", 决定留在服务端内存里, 设备回来会执行; 服务端重启则丢失, 需再提交); 2: 参数不对或服务端拒绝. 不与 `-json`, `-rename` 同用. 决定的是用户的数据: 只在用户批准后加 `-yes`.
+- `-rules`: 给一个文件夹 (`-folder`, id 或总览上的名字) 或全局 (`-global`) 的排除规则追加行 (`-add`, 可重复; 已有的整行跳过). 先读页面上已保存的规则, 把新文本交给服务端预演 (`POST /folders/{id}/rules/preview` 或 `/rules/preview`, 不存任何东西), 打印将追加的行, 保存时服务端会从服务器删除的文件数和前几条路径 (客户端保留本地副本, design 8.3). 默认只预演; 加 `-apply` 才保存 (`POST /folders/{id}/rules` 或 `/rules`, 带预演给出的 token, 所以只有服务端此刻找到的文件还是预演列出的那些才会保存; 否则什么都不存, 退出码 2, 重跑即可), 保存后读回页面核对规则文本. 保存会改线上的同步配置并删服务端文件: 只在用户批准后加 `-apply`. 退出码 0: 完成, 无需追加, 或只是预演; 1: 读回的规则与所发文本不同; 2: 参数不对, 服务端拒绝 (规则行解析不了, 文本过长) 或页面读不出. 不与 `-json`, `-rename`, `-resolve` 同用. 只追加, 不删改已有的行.
 - 自签名证书模式下 Web Push 本来就不可用, 只显示 `available=false`, 不算问题. `-setup` 的关回显只在有 `stty` 的系统上生效. 页面改版会使解析失败: 找不到服务端版本或设备时报告为问题, 不静默通过.
 
 ## 客户端状态快照 (诊断)
