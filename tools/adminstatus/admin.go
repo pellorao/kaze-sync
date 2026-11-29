@@ -69,7 +69,11 @@ func (a *admin) submit(path string, v url.Values) (*http.Response, int) {
 		a.say("adminstatus: %v", err)
 		return nil, 2
 	}
-	if resp.StatusCode != http.StatusSeeOther {
+	if resp.StatusCode == http.StatusSeeOther && !accepted(resp) {
+		a.say("adminstatus: the session is gone (the server sent the request to /login): nothing was changed; run again")
+		return nil, 2
+	}
+	if !accepted(resp) {
 		a.say("adminstatus: the server refused it: %s", refusal(resp.StatusCode, b))
 		return nil, 2
 	}
@@ -230,23 +234,24 @@ func mappings(page string) [][4]string {
 	return out
 }
 
-func (a *admin) deviceRow(ref string) (id, name, page string, err error) {
+// deviceRow resolves a device on the overview (which it returns, for a caller that needs it too) and reads its page.
+func (a *admin) deviceRow(ref string) (id, name, page, ov string, err error) {
 	if ref == "" {
-		return "", "", "", errors.New("-device is needed")
+		return "", "", "", "", errors.New("-device is needed")
 	}
-	ov, err := a.overview()
+	ov, err = a.overview()
 	if err != nil {
-		return "", "", "", err
+		return "", "", "", "", err
 	}
 	if id, name, err = deviceRef(ov, ref); err != nil {
-		return "", "", "", err
+		return "", "", "", "", err
 	}
 	page, err = pageOf(a.c, a.base+"/devices/"+id)
-	return id, name, page, err
+	return id, name, page, ov, err
 }
 
 func (a *admin) deviceRevoke(ref string) (int, error) {
-	id, name, page, err := a.deviceRow(ref)
+	id, name, page, _, err := a.deviceRow(ref)
 	if err != nil {
 		return 0, err
 	}
@@ -271,11 +276,7 @@ func (a *admin) deviceRevoke(ref string) (int, error) {
 }
 
 func (a *admin) deviceMap(dev, folder, path string, adopt, unmap bool) (int, error) {
-	id, name, page, err := a.deviceRow(dev)
-	if err != nil {
-		return 0, err
-	}
-	ov, err := a.overview()
+	id, name, page, ov, err := a.deviceRow(dev)
 	if err != nil {
 		return 0, err
 	}

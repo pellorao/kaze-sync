@@ -229,7 +229,7 @@ func runRules(c *http.Client, base string, o rulesOpts, w io.Writer) int {
 		say("adminstatus: %v", err)
 		return 2
 	}
-	if resp.StatusCode != http.StatusSeeOther {
+	if !accepted(resp) {
 		why := "the files changed since the preview, nothing saved: run again"
 		if resp.StatusCode != http.StatusConflict {
 			why = "status " + strconv.Itoa(resp.StatusCode)

@@ -137,15 +137,19 @@ func main() {
 		fail(err)
 	}
 	ro.Folder = o.Folder
-	rep, err := collect(c, strings.TrimRight(*base, "/"), pw, *rename)
+	b := strings.TrimRight(*base, "/")
+	if flag.NArg() > 0 || ro.On { // these read the pages they need themselves
+		if err := login(c, b, pw); err != nil {
+			fail(err)
+		}
+		if flag.NArg() > 0 {
+			os.Exit(runAdmin(c, b, flag.Args(), os.Stdout))
+		}
+		os.Exit(runRules(c, b, ro, os.Stdout))
+	}
+	rep, err := collect(c, b, pw, *rename)
 	if err != nil {
 		fail(err)
-	}
-	if flag.NArg() > 0 {
-		os.Exit(runAdmin(c, strings.TrimRight(*base, "/"), flag.Args(), os.Stdout))
-	}
-	if ro.On {
-		os.Exit(runRules(c, strings.TrimRight(*base, "/"), ro, os.Stdout))
 	}
 	if o.On {
 		os.Exit(runResolve(c, strings.TrimRight(*base, "/"), rep, o, os.Stdout))
@@ -278,6 +282,11 @@ func newClient(fp, caFile string) (*http.Client, error) {
 	}, nil
 }
 
+// accepted reports whether a form post was taken: a 303 that does not send the browser to /login (the session is gone).
+func accepted(resp *http.Response) bool {
+	return resp.StatusCode == http.StatusSeeOther && !strings.HasPrefix(resp.Header.Get("Location"), "/login")
+}
+
 func get(c *http.Client, u string) ([]byte, int, error) {
 	req, _ := http.NewRequest("GET", u, nil)
 	req.Header.Set("Accept-Language", "en")
@@ -293,22 +302,36 @@ func get(c *http.Client, u string) ([]byte, int, error) {
 // collect logs in and reads the state; with rename (OLD=NEW) it renames that device after reading the overview and
 // reads the overview again.
 func collect(c *http.Client, base, pw, rename string) (*report, error) {
+	if err := login(c, base, pw); err != nil {
+		return nil, err
+	}
+	return readReport(c, base, rename)
+}
+
+// login posts the password; the session cookie stays in the client.
+func login(c *http.Client, base, pw string) error {
 	req, _ := http.NewRequest("POST", base+"/login", strings.NewReader(url.Values{"password": {pw}}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept-Language", "en")
 	resp, err := c.Do(req)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests:
-		return nil, errors.New("login refused: this IP is locked out after failed logins; wait and retry")
+		return errors.New("login refused: this IP is locked out after failed logins; wait and retry")
 	case resp.StatusCode == http.StatusUnauthorized:
-		return nil, errors.New("login refused: wrong password (the password file is stale; run -setup)")
+		return errors.New("login refused: wrong password (the password file is stale; run -setup)")
 	case resp.StatusCode != http.StatusSeeOther:
-		return nil, fmt.Errorf("login: unexpected status %d", resp.StatusCode)
+		return fmt.Errorf("login: unexpected status %d", resp.StatusCode)
 	}
+	return nil
+}
+
+// readReport reads the overview and the push subscriptions of a logged-in client; with rename (OLD=NEW) it renames
+// that device after reading the overview.
+func readReport(c *http.Client, base, rename string) (*report, error) {
 	page, code, err := get(c, base+"/")
 	if err != nil || code != 200 {
 		return nil, fmt.Errorf("overview: status %d, %v", code, err)
@@ -363,7 +386,7 @@ func renameDevice(c *http.Client, base string, rep *report, spec string) error {
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusSeeOther {
+	if !accepted(resp) {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		msg := ""
 		if m := fieldErrRe.FindSubmatch(b); m != nil {

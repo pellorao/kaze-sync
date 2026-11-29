@@ -94,7 +94,7 @@ func TestPruneDist(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pruneDist(dist, 2, func(tag string) bool { return tag != "v0.7.4" })
+	pruneDist(dist, func(tag string) bool { return tag != "v0.7.4" })
 	var got []string
 	entries, _ := os.ReadDir(dist)
 	for _, e := range entries {
