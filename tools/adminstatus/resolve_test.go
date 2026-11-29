@@ -80,6 +80,7 @@ type fakeServer struct {
 	mu       sync.Mutex
 	rows     []*fakeRow
 	folded   bool
+	snap     string // the form's snapshot digest of the held changes; "" for a server without one
 	posts    []url.Values
 	reads    int
 	actAfter int // reads of the folder page after a post before the device acts; -1 never
@@ -100,7 +101,7 @@ func (f *fakeServer) page() string {
 	}
 	var b strings.Builder
 	b.WriteString(`<dialog id="dlg-held"><div class="dlg-b"><form method="post" action="/folders/1/resolve" class="held-grp">
-<button class="sr" tabindex="-1" aria-hidden="true"></button><input type="hidden" name="device" value="2"><input type="hidden" name="dir" value=""><input type="hidden" name="scope" value="d:PROJ-X"><input type="hidden" name="seen" value="775117">
+<button class="sr" tabindex="-1" aria-hidden="true"></button><input type="hidden" name="device" value="2"><input type="hidden" name="dir" value=""><input type="hidden" name="scope" value="d:PROJ-X"><input type="hidden" name="seen" value="775117">` + f.snapField() + `
 <div class="held-h"><span class="mono">/proj-x</span><span class="muted">` + fmt.Sprint(open+waiting) + ` changes · exclusive to wsl-projects</span></div>
 `)
 	if open == 0 {
@@ -214,8 +215,15 @@ func runFake(t *testing.T, f *fakeServer, o resolveOpts) (int, string) {
 	return code, b.String()
 }
 
+func (f *fakeServer) snapField() string {
+	if f.snap == "" {
+		return ""
+	}
+	return `<input type="hidden" name="snap" value="` + f.snap + `">`
+}
+
 func newFake(paths ...string) *fakeServer {
-	f := &fakeServer{}
+	f := &fakeServer{snap: "s1"}
 	for _, p := range paths {
 		f.rows = append(f.rows, &fakeRow{path: p, state: "open"})
 	}
@@ -372,5 +380,41 @@ func TestResolveYesNeedsApprove(t *testing.T) {
 	o.Approve = "000000000000"
 	if code, out = runFake(t, f, o); code != 2 || len(f.posts) != 0 || !strings.Contains(out, "changed since the preview") {
 		t.Errorf("wrong approve: code %d posts %v\n%s", code, f.posts, out)
+	}
+}
+
+// A folded row shows only a count: a file under it edited and reported again changes nothing the dialog draws but
+// the server's snapshot digest, so the selection id must follow that digest, and a server that sends none cannot
+// be approved for a folded scope.
+func TestResolveApproveBindsFoldedSnapshot(t *testing.T) {
+	f := newFake("proj-x/dir/a")
+	f.folded = true
+	o := opts()
+	o.Yes, o.Save = true, false
+	o.Approve = approve(t, f, o)
+	f.snap = "s2"
+	code, out := runFake(t, f, o)
+	if code != 2 || len(f.posts) != 0 || !strings.Contains(out, "changed since the preview") {
+		t.Errorf("snapshot changed: code %d posts %v\n%s", code, f.posts, out)
+	}
+	f = newFake("proj-x/dir/a")
+	f.folded, f.snap = true, ""
+	o.Approve = approve(t, f, o)
+	code, out = runFake(t, f, o)
+	if code != 2 || len(f.posts) != 0 || !strings.Contains(out, "snapshot") {
+		t.Errorf("no snapshot: code %d posts %v\n%s", code, f.posts, out)
+	}
+}
+
+// A decision on chosen rows (-path) does not depend on the rest of the scope: a change elsewhere in it keeps the
+// approval valid.
+func TestResolvePathApprovalIgnoresSnapshot(t *testing.T) {
+	f := newFake("proj-x/dir/a", "proj-x/dir/b")
+	o := opts()
+	o.Path, o.Scope, o.Yes = "proj-x/dir/a", "", true
+	o.Approve = approve(t, f, o)
+	f.snap = "s2"
+	if code, out := runFake(t, f, o); code == 2 && strings.Contains(out, "changed since the preview") {
+		t.Errorf("approval of a path row broke on a scope digest change\n%s", out)
 	}
 }

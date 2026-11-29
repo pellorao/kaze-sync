@@ -5,6 +5,8 @@ package server
 // is made again.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/url"
 	"sort"
@@ -127,6 +129,19 @@ func (s *Server) deliver(id int64) []proto.Action {
 	return out
 }
 
+// heldSnap is the digest of what one scope holds: every change's path, kind, reason, base version, size and mtime,
+// in path order. The dialog carries it (field snap), so a decision on a whole scope or a folded directory applies
+// only to what the dialog showed; counts alone miss a file inside a folded row that was edited and reported again.
+func heldSnap(items []proto.HeldItem) string {
+	sorted := append([]proto.HeldItem(nil), items...)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
+	h := sha256.New()
+	for _, it := range sorted {
+		h.Write([]byte(strings.Join([]string{it.Path, it.Kind, it.Reason, strconv.FormatInt(it.BaseSeq, 10), strconv.FormatInt(it.Size, 10), strconv.FormatInt(it.MtimeNs, 10), ""}, "\x00")))
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
 // serverSeq is the seq of the server's entry of a path, 0 when it has none.
 func (s *Server) serverSeq(folder int64, p string) int64 {
 	db, err := s.folderDB(folder)
@@ -157,6 +172,25 @@ func (s *Server) resolveHandler(w http.ResponseWriter, r *http.Request) error {
 	valid := func(a string) bool { return a == proto.ActUpload || a == proto.ActOverwrite || a == proto.ActDiscard }
 	scope := r.FormValue("scope")
 	seen, _ := strconv.ParseInt(r.FormValue("seen"), 10, 64)
+	// A dialog drawn from other contents (a posted snap that differs from the scope's digest now) decides nothing,
+	// not even its single rows: the approver chose them together with what is no longer there. A post without snap
+	// (a page drawn before the field existed) keeps the older rule of the seen seq only.
+	if snap := r.FormValue("snap"); snap != "" && scope != "" {
+		s.mu.Lock()
+		var cur []proto.HeldItem
+		if rep := s.reports[devID]; rep != nil {
+			for _, it := range rep.held[f.ID] {
+				if it.Scope == scope {
+					cur = append(cur, it)
+				}
+			}
+		}
+		s.mu.Unlock()
+		if snap != heldSnap(cur) {
+			http.Redirect(w, r, "/folders/"+strconv.FormatInt(f.ID, 10)+"?dir="+url.QueryEscape(strings.TrimSpace(r.FormValue("dir")))+"&held="+strconv.FormatInt(devID, 10)+keepDeleted(r), http.StatusSeeOther)
+			return nil
+		}
+	}
 	// batch decides on every held change of the scope that the server has not changed since the dialog was drawn and
 	// to which pick gives an action; like the whole-scope buttons it replaces a decision still waiting for the device.
 	batch := func(pick func(path string) string) {
@@ -264,6 +298,7 @@ type heldRowView struct {
 
 type heldGroupView struct {
 	Scope, Path, Reason, Other string
+	Snap                       string // heldSnap of the scope's changes
 	Rows                       []heldRowView
 	Total                      int
 	Decided                    int  // how many of Total have a decision waiting for the device
@@ -330,6 +365,7 @@ func (s *Server) heldView(folder, devID int64) (*heldDevView, error) {
 			}
 		}
 		sort.SliceStable(items, func(i, j int) bool { return items[i].Path < items[j].Path })
+		g.Snap = heldSnap(items)
 		k := heldFoldDepth(items, g.Path)
 		g.Folded = k > 0
 		for _, it := range items {

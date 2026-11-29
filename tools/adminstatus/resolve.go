@@ -42,7 +42,7 @@ type heldGroup struct {
 	Scope     string
 	Path      string // as the dialog shows it, with the leading slash
 	Why       string
-	Hidden    url.Values // the form's hidden fields: device, dir, scope, seen
+	Hidden    url.Values // the form's hidden fields: device, dir, scope, seen, snap
 	Rows      []heldRow
 	Truncated bool // the dialog draws only some of the rows (folded by directory, or the first N)
 	Waiting   bool // every change of the scope has a decision waiting for the device
@@ -234,6 +234,9 @@ func selectionID(folder, devID string, o resolveOpts, plans []plan) string {
 	put(folder, devID, o.Action, o.Scope, o.Path, strconv.FormatBool(o.Save))
 	for _, p := range plans {
 		put("plan", p.g.Scope, p.g.Path, p.g.Why, strconv.FormatBool(p.g.Truncated), strconv.FormatBool(p.g.Waiting))
+		if p.rows == nil { // only a decision on the scope itself depends on all of it
+			put(p.g.Hidden.Get("snap"))
+		}
 		rows := p.rows
 		if rows == nil {
 			rows = p.g.Rows
@@ -349,6 +352,14 @@ func runResolve(c *http.Client, base string, rep *report, o resolveOpts, w io.Wr
 		fmt.Fprintf(w, "selection: %s\n", sel)
 		fmt.Fprintf(w, "dry run: nothing submitted; add -yes -approve %s to submit exactly this\n", sel)
 		return 0
+	}
+	for _, p := range plans {
+		// folded rows hide what is under them: only the server's snapshot digest (checked again when the decision is
+		// queued) ties the approval to it
+		if o.Yes && p.rows == nil && p.g.Truncated && p.g.Hidden.Get("snap") == "" {
+			fmt.Fprintf(w, "adminstatus: scope %s is folded and the server sent no snapshot digest (an older server): nothing submitted; decide it in the web dialog or use -path on rows\n", p.g.Scope)
+			return 2
+		}
 	}
 	switch {
 	case o.Approve == "":
