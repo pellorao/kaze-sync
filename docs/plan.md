@@ -65,7 +65,7 @@
 - `uci-defaults` 脚本在首次启动时完成设置: 写入本项目专用的 SSH 公钥, 预置 dropbear 主机密钥 (首次启动前已知, 可直接固定), 网络改为在 `vmnet8` 中可达 (关闭 OpenWrt 自带的 DHCP 服务, 避免与 VMware 的冲突), 时区 UTC.
 - 第二块虚拟磁盘作为数据盘, 格式化为 ext4 并按 fstab 挂载, 模拟目标路由器的 1 TB 盘.
 - 转换为 VMDK, 手写 `.vmx` (NAT, `tools.syncTime = "FALSE"`), 拍下干净快照 (例如 `clean`).
-- 驱动取得虚拟机 IP 的方式随构建结果而定 (open-vm-tools 可用时用 `vmrun getGuestIPAddress`, 否则使用 `uci-defaults` 设置的固定地址).
+- 驱动使用 e2e 配置中的固定 IP (`ip`, 由首次启动配置设置), 不向 VMware 询问地址: OpenWrt 的 open-vm-tools 不支持 VIX 的 `getGuestIPAddress` (设计 11 节).
 
 ### 端到端驱动
 
@@ -90,9 +90,9 @@ M3 内的产品代码 (约 30): 健康检查端点 `/healthz`, `--no-autostart`.
 ### M3 验收标准
 
 - 驱动从还原快照到硬关机全流程自动完成, WSL 与宿主都能访问 `https://<ip>:<port>/healthz`.
-- `kaze-syncd` 由 procd 以 `kaze-syncd` 用户运行; 杀掉进程后自动重启; 重启虚拟机后服务自动恢复.
+- `kaze-syncd` 由 procd 以 `kaze-sync` 用户运行; 杀掉进程后自动重启; 重启虚拟机后服务自动恢复.
 - `install` 把 `--data` 指向 overlay 上的目录时拒绝; 卸载数据盘后 `kaze-syncd run` 报错退出, 不创建新库.
-- sysupgrade: 在虚拟机中用同一镜像执行一次 `sysupgrade` (保留配置), 重启后 `kaze-syncd` 用户, 初始化脚本, 自启动链接, 防火墙规则都在, 服务自动运行, 数据完整.
+- sysupgrade: 在虚拟机中用同一镜像执行一次 `sysupgrade` (保留配置), 重启后 `kaze-sync` 用户, 初始化脚本, 自启动链接, 防火墙规则都在, 服务自动运行, 数据完整.
 - M2 的单向上传场景在环境中自动通过.
 
 ## M4: 多客户端双向同步与通知 (约 1090 行)
@@ -191,13 +191,13 @@ M3 内的产品代码 (约 30): 健康检查端点 `/healthz`, `--no-autostart`.
 ## 开发与验证方式
 
 - 仓库布局: `cmd/kaze-syncd`, `cmd/kaze-syncc`, `internal/server` (含 `web/` 模板与静态文件), `internal/client` (引擎内核, 扫描, 拉取, agent 循环, `fs`, `place`, `watch`), `internal/ignore`, `internal/blobstore`, `internal/proto` (协议类型, 块大小, 路径规则), `e2e/` (含 `e2e/vm/`). 不预设其他层次.
-- Linux 单元测试: WSL 中 `go test ./...` (差分测试需要 `git`).
+- Linux 单元测试: WSL 中 `go test ./...` (差分测试需要 `git`). 开发中按改动范围跑相关的包或用例 (`go test ./internal/server/...`, `-run`); 改了客户端, 协议或共用包时才在交付前再跑一次全量 (客户端的端到端测试最耗时).
 - 全量测试的资源量 (2026-11-07 在 WSL 实测, `TMPDIR=/tmp` 即 tmpfs): `go test ./... -count=1` 对块设备共写约 34 MB (`internal/client` 约 29 MB, `internal/server` 约 2 MB, 其余各包不足 1 MB), 另有约 7 MB 换出到 swap; `t.TempDir` 在 tmpfs 上, 峰值约 0.35 GB. 内存: 修复前 `internal/client` 的 `TestCrashAtEveryCall` (默认 5 个脚本) 单进程 RSS 峰值约 10.3 GB, `TestSimulation` (1000 seed) 约 4.5 GB, 原因是 `testing` 把已执行的 `t.Cleanup` 闭包留在子测试的清理列表里, 闭包经服务端时钟 (`sim.srvNow`) 钉住整个模拟, 并行子测试结束后模拟 (含每次重新解析的 HTML 模板和内存文件系统) 一直不释放; 现在清理闭包用 `cleanupOnce` 注册 (执行后放手), 两者峰值分别约 0.40 GB 和 0.37 GB, 耗时不变 (约 1 分 50 秒和 1 分 6 秒, 32 线程). 新测试里注册会捕获模拟或环境的清理时用 `cleanupOnce`, 不直接用 `t.Cleanup`. `TMPDIR` 不放在 `/home` 下 (`TestInstallOnOtherLinux` 需要 ProtectHome 生效, 且会把 tmpfs 上的写入变成真实写盘).
 - Windows 单元测试: 在 WSL 中 `GOOS=windows go test -c -o <Windows 磁盘上的目录>/x.test.exe ./internal/...`, 再经互操作运行, 使其临时目录位于 NTFS. 可执行文件不受 PowerShell 执行策略限制.
 - 服务端二进制: `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ./cmd/kaze-syncd`.
 - 端到端: `go run ./e2e -config <path>`, 每个里程碑结束时运行全部已有场景.
 - 默认 `go test` 里仿真与崩溃点扫描是缩小规模 (16 个种子 x 60 步, 崩溃点 1 个脚本 x 8 步); 设计要求的全规模 (1000 种子, 数百步) 用深度运行: `SIM_SEEDS=1000 SIM_STEPS=300 SIM_SCRIPTS=5 SIM_CRASH_STEPS=70 go test ./internal/client -count=1` (约 2800 CPU 秒, 不与其他测试同时跑), 每个里程碑结束, 发版前和每周测试清理时各跑一次. 上一条的内存与耗时数字是缩小规模之前的实测.
 - 单端范围的有界穷举 `TestModelCheckSingleWriter` (`internal/client/sim_mc_test.go`, 2 台设备 x 1 个单端范围, 每个脚本的每个 HTTP 请求前后各崩溃一次) 默认每台 1 步 (54 个脚本, 不到 1 秒); 深度运行 `MC_STEPS=2` (1834 个脚本) 与 `MC_STEPS=3` (约 15.5 万个脚本, 单进程会超过 go test 默认的 10 分钟超时, 要加 `-timeout` 或用 `MC_SHARD=i/n` 分到 n 个进程并行; 进程内固定 4 个 worker, 更多只会争 SQLite 的锁), 在上一条的同样时机跑. 每台 4 步约 1500 万个脚本, 在真实代码上跑不完.
-- 每个里程碑结束时: 单元与模拟测试全绿, 端到端场景通过, 提交一次.
+- 每个里程碑结束时: 全量单元与模拟测试全绿, 端到端场景通过, 提交一次 (里程碑内的分步先跑相关测试, 不单独提交).
 
 计划层面没有待决问题 (原 E1 随虚拟机改由另一项工作构建而取消, E2 原为 systemd 相关问题, 已由 M8 的设计取代).
