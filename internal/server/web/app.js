@@ -520,6 +520,13 @@
       try { n.focus({ preventScroll: true }); } finally { tipMute = false; }
     };
   }
+  // The newest refresh failed (a network error or a bad status): a response of an older one was dropped for it, so the
+  // page may be stale until the next event. Ask again a few times, a little later each time.
+  function retryLater() {
+    dirty = true;
+    refresh.retries = (refresh.retries || 0) + 1;
+    if (refresh.retries <= 3) setTimeout(flush, 5000 * refresh.retries);
+  }
   async function refresh() {
     if (busy()) { dirty = true; refreshHeld(); return; }
     dirty = false;
@@ -530,9 +537,11 @@
       if (mine !== refreshSeq) return; // a newer refresh was started: its response is the one to draw
       if (r.redirected && new URL(r.url).pathname === "/login") { location.href = "/login"; return; }
       if (r.ok) text = await r.text();
-    } catch (e) { return; }
+    } catch (e) { if (mine === refreshSeq) retryLater(); return; }
     if (mine !== refreshSeq) return;
-    if (text === undefined || busy()) { dirty = true; return; }
+    if (text === undefined) { retryLater(); return; }
+    refresh.retries = 0;
+    if (busy()) { dirty = true; return; }
     const doc = new DOMParser().parseFromString(text, "text/html");
     for (const cur of $$("[data-live]")) {
       const nu = $(`[data-live="${cur.dataset.live}"]`, doc);

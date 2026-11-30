@@ -83,7 +83,9 @@ type fakeServer struct {
 	snap     string // the form's snapshot digest of the held changes; "" for a server without one
 	posts    []url.Values
 	reads    int
-	actAfter int // reads of the folder page after a post before the device acts; -1 never
+	seen     string        // the folder's latest seq in the form; "" means 775117
+	hang     time.Duration // how long a folder page read after a post stalls
+	actAfter int           // reads of the folder page after a post before the device acts; -1 never
 }
 
 func (f *fakeServer) page() string {
@@ -101,7 +103,7 @@ func (f *fakeServer) page() string {
 	}
 	var b strings.Builder
 	b.WriteString(`<dialog id="dlg-held"><div class="dlg-b"><form method="post" action="/folders/1/resolve" class="held-grp">
-<button class="sr" tabindex="-1" aria-hidden="true"></button><input type="hidden" name="device" value="2"><input type="hidden" name="dir" value=""><input type="hidden" name="scope" value="d:PROJ-X"><input type="hidden" name="seen" value="775117">` + f.snapField() + `
+<button class="sr" tabindex="-1" aria-hidden="true"></button><input type="hidden" name="device" value="2"><input type="hidden" name="dir" value=""><input type="hidden" name="scope" value="d:PROJ-X"><input type="hidden" name="seen" value="` + f.seenVal() + `">` + f.snapField() + `
 <div class="held-h"><span class="mono">/proj-x</span><span class="muted">` + fmt.Sprint(open+waiting) + ` changes · exclusive to wsl-projects</span></div>
 `)
 	if open == 0 {
@@ -164,6 +166,14 @@ func (f *fakeServer) handler() http.Handler {
 			return
 		}
 		if len(f.posts) > 0 {
+			if f.hang > 0 {
+				f.mu.Unlock()
+				select {
+				case <-time.After(f.hang):
+				case <-r.Context().Done(): // the client gave up
+				}
+				f.mu.Lock()
+			}
 			f.reads++
 			if f.actAfter >= 0 && f.reads > f.actAfter {
 				for _, r := range f.rows {
@@ -213,6 +223,13 @@ func runFake(t *testing.T, f *fakeServer, o resolveOpts) (int, string) {
 	var b bytes.Buffer
 	code := runResolve(c, srv.URL, rep, o, &b)
 	return code, b.String()
+}
+
+func (f *fakeServer) seenVal() string {
+	if f.seen == "" {
+		return "775117"
+	}
+	return f.seen
 }
 
 func (f *fakeServer) snapField() string {
@@ -414,7 +431,43 @@ func TestResolvePathApprovalIgnoresSnapshot(t *testing.T) {
 	o.Path, o.Scope, o.Yes = "proj-x/dir/a", "", true
 	o.Approve = approve(t, f, o)
 	f.snap = "s2"
-	if code, out := runFake(t, f, o); code == 2 && strings.Contains(out, "changed since the preview") {
-		t.Errorf("approval of a path row broke on a scope digest change\n%s", out)
+	code, out := runFake(t, f, o)
+	if code != 0 || len(f.posts) != 1 || len(f.posts[0]["r"]) != 1 || !strings.HasSuffix(f.posts[0]["r"][0], "\tproj-x/dir/a") {
+		t.Errorf("approval of a path row broke on a scope digest change: code %d posts %v\n%s", code, f.posts, out)
+	}
+	if f.rows[0].state != "gone" || f.rows[1].state != "open" {
+		t.Errorf("states %s %s: the chosen row must be gone and the other open", f.rows[0].state, f.rows[1].state)
+	}
+}
+
+// A folded scope's rows hide server revisions: a server change after the preview moves the folder's seq (field
+// seen), which changes the selection id, so the approval no longer covers what would be overwritten.
+func TestResolveScopeApprovalBoundToSeen(t *testing.T) {
+	f := newFake("proj-x/a", "proj-x/b")
+	o := opts()
+	o.Yes, o.Action = true, "overwrite"
+	o.Approve = approve(t, f, o)
+	f.seen = "775118"
+	code, out := runFake(t, f, o)
+	if code != 2 || len(f.posts) != 0 || !strings.Contains(out, "changed since the preview") {
+		t.Errorf("code %d posts %v\n%s", code, f.posts, out)
+	}
+}
+
+// The reads after a submit end by -wait (plus the grace), not after the client's full timeout, and the last state
+// seen is reported at expiry.
+func TestResolveWaitBoundsReads(t *testing.T) {
+	f := newFake("proj-x/a")
+	f.actAfter = -1
+	f.hang = 2 * time.Second
+	resolveGrace = 50 * time.Millisecond
+	defer func() { resolveGrace = 2 * time.Second }()
+	o := opts()
+	o.Yes, o.Wait = true, 20*time.Millisecond
+	o.Approve = approve(t, f, o)
+	start := time.Now()
+	code, out := runFake(t, f, o)
+	if code != 1 || time.Since(start) > 1500*time.Millisecond || !strings.Contains(out, "decision accepted, the device has not carried it out yet") {
+		t.Errorf("code %d after %v\n%s", code, time.Since(start), out)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -259,7 +260,7 @@ func (a *admin) ls(folder, dir string, deleted bool) (int, error) {
 	a.say("%s/%s%s (times UTC)", name, dir, map[bool]string{true: " (with deleted files)"}[deleted])
 	for _, m := range lsRowRe.FindAllStringSubmatch(page, -1) {
 		size, tm := plain(firstGroup(lsSizeRe, m[3])), plain(firstGroup(lsTimeRe, m[3]))
-		a.say("  %s\t%s\t%s\t%s", m[1], plain(m[2]), size, tm)
+		a.say("  %s\t%s\t%s\t%s", m[1], html.UnescapeString(m[2]), size, tm) // the path as it is: whitespace and all
 		n++
 	}
 	if n == 0 {

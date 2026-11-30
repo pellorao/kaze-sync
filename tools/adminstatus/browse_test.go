@@ -193,7 +193,7 @@ func TestVersions(t *testing.T) {
 
 func TestLs(t *testing.T) {
 	code, out := runBrowse(t, newBrowse(), "ls", "-folder", "projects")
-	mustHave(t, out, "dir\tsub\t3 B", "file\ta.txt\t11 B")
+	mustHave(t, out, "dir\tsub\t3 B", "file\ta.txt\t11 B", "file\tQ2  report & draft.pdf\t5 B") // a path keeps its spaces
 	if code != 0 {
 		t.Errorf("code %d\n%s", code, out)
 	}

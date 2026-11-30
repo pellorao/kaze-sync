@@ -174,3 +174,17 @@ func TestResolveStaleSnapshotRefusesMixedForm(t *testing.T) {
 		t.Fatalf("%d actions queued from a stale mixed form", len(acts))
 	}
 }
+
+// A form of single rows is not bound to the scope's digest: an unrelated held file that was edited and reported
+// again after the dialog was drawn does not cancel the decision on a row that did not change.
+func TestResolveRowOnlyIgnoresStaleSnapshot(t *testing.T) {
+	t.Parallel()
+	l, it := heldEnv(t)
+	l.heldReport(l.tb, l.f, it)
+	row := "1\t5\t7000000000\td/x.txt"
+	l.post(l.web, "/folders/"+itoa(l.f)+"/resolve", url.Values{"device": {itoa(l.b)}, "scope": {"d:D"}, "snap": {"stale"},
+		"r": {row}, "a": {"discard"}})
+	if acts, _ := l.pollActions(l.tb, l.f); len(acts) != 1 {
+		t.Fatalf("%d actions queued from a row-only form with an old digest, want 1", len(acts))
+	}
+}

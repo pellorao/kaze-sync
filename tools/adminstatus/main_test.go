@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
@@ -155,5 +156,16 @@ func TestLogin(t *testing.T) {
 	bad, _ := newClient("sha256:"+strings.Repeat("00", 32), "")
 	if _, err := collect(bad, srv.URL, "pw", ""); err == nil {
 		t.Error("wrong pin accepted")
+	}
+}
+
+// A page over the size cap is an error, not a listing that silently stops at the cap.
+func TestGetRefusesOversizePage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(bytes.Repeat([]byte("x"), maxPage+1))
+	}))
+	defer srv.Close()
+	if _, _, err := get(srv.Client(), srv.URL); err == nil {
+		t.Error("a page over the cap was accepted")
 	}
 }
