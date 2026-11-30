@@ -429,7 +429,7 @@ func runResolve(c *http.Client, base string, rep *report, o resolveOpts, w io.Wr
 			for i, p := range plans {
 				fmt.Fprintf(w, "  scope %s: %s\n", p.g.Scope, map[string]string{"gone": "gone from the dialog", "waiting": "decision accepted, the device has not carried it out yet", "open": "still open: the server did not take the decision"}[states[i]])
 			}
-			if ov, err := pageOf(rc, base+"/"); err == nil {
+			if ov, err := pageOf(until(c, deadline), base+"/"); err == nil {
 				printNotices(w, parseNotices(ov))
 			}
 			if left > 0 {
