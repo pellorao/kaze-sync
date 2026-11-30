@@ -229,7 +229,7 @@ For TLS certificates, you can choose among three modes depending on how you use 
 
   Anyone who obtains `ca-key.pem` can issue certificates that your computers will trust, so keep `<data>/ca/` private and include it in your server backups (section 14). The server certificate signed by the local CA is valid for two years and is renewed automatically when fewer than 90 days remain—either when you run `install`, or when you run `kaze-syncd ca --data <data>` as root; the service itself never renews it, because it cannot read the CA key. The running server detects and loads a renewed certificate within a minute without a restart. With the default root-owned CA, add a monthly cron job to handle renewal (`0 4 1 * * /mnt/data/kaze-sync/kaze-syncd ca --data /mnt/data/kaze-sync`); if you forget, the server logs a warning during the final 30 days before expiration. Later `install` runs preserve CA mode. You can switch from self-signed or certificate-file mode to CA mode by running `install --ca`.
 
-Whenever you switch between certificate modes, every client must enroll again (or, if you can edit a client's files directly when switching to `--ca`, you can put the CA fingerprint into the `fingerprint` field of its `device.json` and restart the client).
+Whenever you switch between certificate modes, you do not need to enroll the clients again (re-enrolling would create a new device): stop each client's agent, set the `fingerprint` field of its `device.json` to the new fingerprint (clear it when you switch to your own certificate, and also change its `server` address to a name the certificate covers), and start the agent. Until then the client logs an error and retries, and no local or server data is touched.
 
 If you ever forget the server's listening port or certificate fingerprint, either run `kaze-syncd install` again as root (which is safe to repeat and prints both values) or check the `listening` line in the server log.
 
@@ -764,7 +764,7 @@ Although every client computer holds ordinary copies of the folders it syncs, th
 **What to back up.** A complete server backup consists of:
 - `<data>/var/meta.db` and `<data>/var/folders/` (the global database and per-folder databases)
 - `<data>/var/blobs/` (the content blocks)
-- `<data>/var/tls/` and, if you use local CA mode, `<data>/ca/` (the server certificate and CA keys; if you lose these, a restored server will generate a new certificate or CA with a new fingerprint, forcing you to re-enroll every client and re-trust the CA in your browsers)
+- `<data>/var/tls/` and, if you use local CA mode, `<data>/ca/` (the server certificate and CA keys; if you lose these, a restored server will generate a new certificate or CA with a new fingerprint, so every client needs its `fingerprint` in `device.json` changed (section 2.4) and you must re-trust the CA in your browsers)
 
 Because `meta.db` and the databases under `folders/` must come from the exact same instant, **stop the service for a few seconds** while copying them (and avoid running the backup while daily garbage collection is deleting blocks). Content blocks under `blobs/`, on the other hand, are immutable once written, so you can copy them while the service is running—including incrementally with `rsync`.
 
