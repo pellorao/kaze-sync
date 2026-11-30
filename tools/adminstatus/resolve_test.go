@@ -431,8 +431,12 @@ func TestResolvePathApprovalIgnoresSnapshot(t *testing.T) {
 	o.Path, o.Scope, o.Yes = "proj-x/dir/a", "", true
 	o.Approve = approve(t, f, o)
 	f.snap = "s2"
-	if code, out := runFake(t, f, o); code == 2 && strings.Contains(out, "changed since the preview") {
-		t.Errorf("approval of a path row broke on a scope digest change\n%s", out)
+	code, out := runFake(t, f, o)
+	if code != 0 || len(f.posts) != 1 || len(f.posts[0]["r"]) != 1 || !strings.HasSuffix(f.posts[0]["r"][0], "\tproj-x/dir/a") {
+		t.Errorf("approval of a path row broke on a scope digest change: code %d posts %v\n%s", code, f.posts, out)
+	}
+	if f.rows[0].state != "gone" || f.rows[1].state != "open" {
+		t.Errorf("states %s %s: the chosen row must be gone and the other open", f.rows[0].state, f.rows[1].state)
 	}
 }
 

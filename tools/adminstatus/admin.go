@@ -113,9 +113,9 @@ func rowsOf(re *regexp.Regexp, overview string) [][2]string {
 	return rows
 }
 
-// listed reports whether a row of the overview has this id (byID) or this name.
-func listed(re *regexp.Regexp, overview, v string, byID bool) bool {
-	for _, r := range rowsOf(re, overview) {
+// listed reports whether a row has this id (byID) or this name.
+func listed(rows [][2]string, v string, byID bool) bool {
+	for _, r := range rows {
 		if byID && r[0] == v || !byID && r[1] == v {
 			return true
 		}
@@ -130,7 +130,12 @@ func deviceRef(overview, ref string) (id, name string, err error) {
 
 // folderRef finds a folder's id and name: a number as given (its name from the overview when listed).
 func folderRef(overview, ref string) (id, name string, err error) {
-	return uniqueRef("folder", ref, rowsOf(folderRowRe, overview))
+	return folderRefIn(rowsOf(folderRowRe, overview), ref)
+}
+
+// folderRefIn is folderRef on rows already parsed.
+func folderRefIn(rows [][2]string, ref string) (id, name string, err error) {
+	return uniqueRef("folder", ref, rows)
 }
 
 func (a *admin) overview() (string, error) { return pageOf(a.c, a.base+"/") }
@@ -278,7 +283,7 @@ func (a *admin) deviceRevoke(ref string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if listed(deviceRowRe, ov, id, true) {
+	if listed(rowsOf(deviceRowRe, ov), id, true) {
 		a.say("adminstatus: the device is still on the overview")
 		return 1, nil
 	}
@@ -355,7 +360,8 @@ func (a *admin) folderNew(name string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if listed(folderRowRe, ov, name, false) || listed(folderRowRe, ov, name, true) { // a name equal to an id would make references ambiguous
+	rows := rowsOf(folderRowRe, ov)
+	if listed(rows, name, false) || listed(rows, name, true) { // a name equal to an id would make references ambiguous
 		return 0, fmt.Errorf("a folder named %q already exists", name)
 	}
 	a.say("would create folder %q (default write control: single; map it on a device to start syncing)", name)
@@ -400,7 +406,7 @@ func (a *admin) folderDelete(folder string) (int, error) {
 	if ov, err = a.overview(); err != nil {
 		return 0, err
 	}
-	if listed(folderRowRe, ov, id, true) {
+	if listed(rowsOf(folderRowRe, ov), id, true) {
 		a.say("adminstatus: the folder is still on the overview")
 		return 1, nil
 	}

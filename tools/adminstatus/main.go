@@ -5,7 +5,7 @@
 //	go run ./tools/adminstatus -url https://HOST:PORT [-fp sha256:HEX | -ca CA.pem] [-pwfile FILE] [-expect VERSION] [-json]
 //	go run ./tools/adminstatus -setup           # store the password in the password file (read from stdin)
 //	go run ./tools/adminstatus -rename OLD=NEW  # rename a device (design 2.5), then print the state as above
-//	go run ./tools/adminstatus -resolve -folder F -device D (-scope S | -path P) -action discard|overwrite|upload [-save=false] [-yes] [-wait 60s]
+//	go run ./tools/adminstatus -resolve -folder F -device D (-scope S | -path P) -action discard|overwrite|upload [-save=false] [-yes -approve ID] [-wait 60s]
 //	                                            # decide the changes a device holds (design 2.8.11); a dry run unless -yes
 //	go run ./tools/adminstatus -rules (-folder F | -global) -add LINE [-add LINE ...] [-apply]
 //	                                            # append exclusion rule lines; previews the files the save deletes, saves only with -apply
@@ -105,7 +105,7 @@ func main() {
 	flag.StringVar(&o.Path, "path", "", "-resolve: a held path, or a directory (every held change under it), decided row by row")
 	flag.StringVar(&o.Action, "action", "", "-resolve: discard, overwrite or upload (upload only with -path)")
 	flag.BoolVar(&o.Save, "save", true, "-resolve discard: keep the local copy in .syncsaved (-save=false deletes it)")
-	flag.BoolVar(&o.Yes, "yes", false, "-resolve: submit the decision (without it only print what would be decided)")
+	flag.BoolVar(&o.Yes, "yes", false, "-resolve: submit the decision (without it only print what would be decided); needs -approve with the selection id of the dry run")
 	flag.StringVar(&o.Approve, "approve", "", "-resolve -yes: the selection id the dry run printed; the submit stops if the held changes differ from it")
 	flag.DurationVar(&o.Wait, "wait", time.Minute, "-resolve -yes: how long to wait for the device to carry the decision out")
 	flag.Parse()
@@ -287,6 +287,9 @@ func accepted(resp *http.Response) bool {
 	return resp.StatusCode == http.StatusSeeOther && !strings.HasPrefix(resp.Header.Get("Location"), "/login")
 }
 
+// maxPage is the largest page get reads; a bigger one is an error, not a silent cut that hides rows.
+const maxPage = 8 << 20
+
 func get(c *http.Client, u string) ([]byte, int, error) {
 	req, _ := http.NewRequest("GET", u, nil)
 	req.Header.Set("Accept-Language", "en")
@@ -295,7 +298,10 @@ func get(c *http.Client, u string) ([]byte, int, error) {
 		return nil, 0, err
 	}
 	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxPage+1))
+	if err == nil && len(b) > maxPage {
+		err = errors.New("the page is larger than 8 MiB: refusing to work on a partial copy of it")
+	}
 	return b, resp.StatusCode, err
 }
 

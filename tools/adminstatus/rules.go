@@ -88,16 +88,17 @@ func (o rulesOpts) validate() error {
 // folderID finds a folder's numeric id: a number as given, a name through the overview page's folder list. A number
 // that is also another folder's name is ambiguous and refused (-rules -apply deletes files on the server).
 func folderID(overview, folder string) (string, error) {
+	rows := rowsOf(folderRowRe, overview)
 	if isNumber(folder) {
 		// a number names the id; any other folder whose name has the same numeric value ("07" for 7) is a conflict
 		n, _ := strconv.ParseUint(folder, 10, 64)
-		for _, r := range rowsOf(folderRowRe, overview) {
+		for _, r := range rows {
 			if m, err := strconv.ParseUint(r[1], 10, 64); err == nil && m == n && r[0] != strconv.FormatUint(n, 10) {
 				return "", fmt.Errorf("folder %q is ambiguous (it is the id of folder %d and the name of folder %s %q): rename one of them", folder, n, r[0], r[1])
 			}
 		}
 	}
-	id, _, err := folderRef(overview, folder)
+	id, _, err := folderRefIn(rows, folder)
 	switch {
 	case err != nil && strings.Contains(err.Error(), "ambiguous"):
 		return "", err
