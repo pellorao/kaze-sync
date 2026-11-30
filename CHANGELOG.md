@@ -4,6 +4,20 @@
 
 Notable changes to kaze-sync are grouped by release below; versions follow `vMAJOR.MINOR.PATCH`.
 
+## v0.8.1 - 2026-12-01
+
+Patch release: server-side fixes to the held-changes dialog and the Web UI refresh, and four more read and push verbs for the admin status tool.
+
+### Added
+
+- `tools/adminstatus` verbs `push-del` and `push-test` (delete a notification subscription, send it a test push), and the read-only `versions` (a file's version history) and `ls` (directory listing, `-deleted` adds deleted files).
+
+### Fixed
+
+- Held-changes dialog: a decision on single rows (path-only) is no longer rejected because of the whole-scope digest, and a whole-scope approval is bound to the set of changes it showed. Needs the new server.
+- Web UI: a failed refresh of the newest data retries up to three times instead of leaving the page stale.
+- `tools/adminstatus -resolve` ends its polling by `-wait`, `ls` keeps whitespace in paths and treats an oversize page as an error, and the folder overview is read with its own timeout.
+
 ## v0.8.0 - 2026-11-30
 
 Minor release: the admin status tool can decide held changes, edit exclusion rules and run the Web-only operations; the held-changes dialog is bound to a snapshot of what it shows; client fixes for discarding and for the `since` of unsent changes.
