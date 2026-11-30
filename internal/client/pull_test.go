@@ -497,3 +497,59 @@ func TestDiscardKeepsEditMadeDuringProbe(t *testing.T) {
 		})
 	}
 }
+
+// The held path is absent (a held deletion) or a file when the discard starts; an app creates a directory there while
+// the discard asks the server (the probe). The new directory is not what the user decided about, and moving it into
+// the expiring .syncsaved storage would lose it: the discard stops, keeps it and leaves a local-changed note.
+func TestDiscardKeepsDirectoryCreatedDuringProbe(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		del  bool
+		save bool
+	}{{"held deletion", true, false}, {"held deletion saving", true, true}, {"held file", false, false}, {"held file saving", false, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, _, g1, g2, _ := pair(t)
+			var h heldRow
+			if tc.del {
+				h = holdDelete(t, g1, g2)
+			} else {
+				g1.put("x.txt", []byte("base"))
+				g1.scan()
+				g2.sync()
+				g1.put("x.txt", []byte("from one"))
+				g1.scan()
+				g2.put("x.txt", []byte("local"))
+				g2.sync()
+				rows, _ := g2.f.DB.held()
+				if len(rows) != 1 {
+					t.Fatalf("held on dev2: %+v", rows)
+				}
+				h = rows[0]
+			}
+			hook := &hookTransport{base: g2.f.API.HC.Transport, suffix: "/commit"}
+			g2.f.API.HC.Transport = hook
+			hook.before = func() {
+				g2.fs.Remove("x.txt")
+				g2.put("x.txt/settings.json", []byte("new settings"))
+			}
+			act := proto.Action{Path: "x.txt", Action: ActDiscard, Size: h.Size, MtimeNs: h.MtimeNs, Save: tc.save}
+			if err := g2.f.Resolve(context.Background(), act); !errors.Is(err, errLocalChanged) {
+				t.Fatalf("Resolve = %v, want errLocalChanged", err)
+			}
+			if got, ok := g2.read("x.txt/settings.json"); !ok || got != "new settings" {
+				t.Fatalf("the new directory after the discard = %q, %v", got, ok)
+			}
+			if _, ok := g2.read(".syncsaved/x.txt/settings.json"); ok {
+				t.Fatal("the new directory was moved into .syncsaved")
+			}
+			if rows, _ := g2.f.DB.held(); len(rows) != 1 {
+				t.Fatalf("held after the refused discard: %+v", rows)
+			}
+			if items, _, _ := g2.f.HeldItems(); len(items) != 1 || items[0].Note != "local" {
+				t.Fatalf("held items = %+v", items)
+			}
+		})
+	}
+}
