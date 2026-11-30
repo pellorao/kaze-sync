@@ -532,16 +532,17 @@ func (f *Folder) Resolve(ctx context.Context, act proto.Action) error {
 	h := rows[i]
 	delete(f.heldNote, p)
 	st, serr := f.FS.Stat(p)
-	if h.Kind == "delete" && serr == nil && !st.IsDir || h.Kind != "delete" && (serr != nil || (!st.IsDir && (st.Size != h.Size || st.MtimeNs != h.MtimeNs))) ||
-		act.Expect != nil && (act.Size != h.Size || act.MtimeNs != h.MtimeNs) {
+	if localChanged(h, st, serr) || act.Expect != nil && (act.Size != h.Size || act.MtimeNs != h.MtimeNs) {
 		return f.failNote(p, "local", errLocalChanged)
 	}
 	if act.Action == ActDiscard {
-		err = f.discard(ctx, h, serr == nil, act)
+		err = f.discard(ctx, h, act)
 	} else {
 		err = f.uploadHeld(ctx, h, st, act)
 	}
 	switch {
+	case errors.Is(err, errLocalChanged):
+		return f.failNote(p, "local", err)
 	case errors.Is(err, errServerChanged):
 		return f.failNote(p, "server", err)
 	case err != nil:
@@ -551,6 +552,15 @@ func (f *Folder) Resolve(ctx context.Context, act proto.Action) error {
 		return err
 	}
 	return f.thaw(false, h.Scope)
+}
+
+// localChanged reports whether the local path no longer is the state that was held: a held deletion needs the path
+// gone (or a directory), any other held change needs the same size and mtime (a directory is not compared).
+func localChanged(h heldRow, st cfs.Entry, serr error) bool {
+	if h.Kind == "delete" {
+		return serr == nil && !st.IsDir
+	}
+	return serr != nil || (!st.IsDir && (st.Size != h.Size || st.MtimeNs != h.MtimeNs))
 }
 
 // failNote records why a decision was not carried out, for the held list the Web UI shows.
@@ -607,7 +617,7 @@ func (f *Folder) uploadHeld(ctx context.Context, h heldRow, st cfs.Entry, act pr
 }
 
 // discard sets the local version of the held path aside (or removes it) and takes the server's.
-func (f *Folder) discard(ctx context.Context, h heldRow, exists bool, act proto.Action) error {
+func (f *Folder) discard(ctx context.Context, h heldRow, act proto.Action) error {
 	res, err := f.probe(ctx, false, h.Path)
 	if err != nil {
 		return err
@@ -622,8 +632,14 @@ func (f *Folder) discard(ctx context.Context, h heldRow, exists bool, act proto.
 			return errServerChanged
 		}
 	}
-	if exists {
-		if st, _ := f.FS.Stat(h.Path); act.Save || st.IsDir {
+	// The probe took a round trip: look at the local path again right before it is moved or removed, so a save
+	// made meanwhile (an editor's autosave) is not lost; the user did not decide about that version.
+	st, serr := f.FS.Stat(h.Path)
+	if localChanged(h, st, serr) {
+		return errLocalChanged
+	}
+	if serr == nil {
+		if act.Save || st.IsDir {
 			err = f.saveAway(h.Path)
 		} else {
 			err = f.FS.Remove(h.Path)

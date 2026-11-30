@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"net/http"
@@ -423,5 +424,76 @@ func TestDiscardAgainstServerTombstone(t *testing.T) {
 	}
 	if _, ok := g2.read("b.txt"); ok {
 		t.Fatal("b.txt still on dev2 after taking the server's deletion")
+	}
+}
+
+// hookTransport runs before before each request that has the suffix.
+type hookTransport struct {
+	base   http.RoundTripper
+	suffix string
+	before func()
+}
+
+func (h *hookTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if h.before != nil && strings.HasSuffix(r.URL.Path, h.suffix) {
+		h.before()
+	}
+	return h.base.RoundTrip(r)
+}
+
+// An editor saves the held file while the discard asks the server (the probe): the file is no longer the version the
+// user decided about, so the discard stops and keeps the newer content, with a local-changed note, for both the
+// removing and the saving discard and for a server copy that is a tombstone or a live version. The cases take about
+// 0.3 s while their parallel siblings build the same two-device setup; alone each takes under 0.1 s.
+func TestDiscardKeepsEditMadeDuringProbe(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		save      bool
+		tombstone bool
+	}{{"remove live", false, false}, {"remove tombstone", false, true}, {"save live", true, false}, {"save tombstone", true, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, _, g1, g2, _ := pair(t)
+			g1.put("b.txt", []byte("base"))
+			g1.scan()
+			g2.sync()
+			if tc.tombstone {
+				g1.fs.Remove("b.txt")
+			} else {
+				g1.put("b.txt", []byte("from one"))
+			}
+			g1.scan()
+			g2.put("b.txt", []byte("local"))
+			g2.sync()
+			h, _ := g2.f.DB.held()
+			if len(h) != 1 {
+				t.Fatalf("held on dev2: %+v", h)
+			}
+			res, err := g2.f.probe(context.Background(), false, "b.txt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			seq := res[0].Seq
+			if res[0].Current != nil {
+				seq = res[0].Current.Seq
+			}
+			hook := &hookTransport{base: g2.f.API.HC.Transport, suffix: "/commit"}
+			g2.f.API.HC.Transport = hook
+			hook.before = func() { g2.put("b.txt", []byte("edited meanwhile, longer")) }
+			act := proto.Action{Path: "b.txt", Action: ActDiscard, Expect: &seq, Size: h[0].Size, MtimeNs: h[0].MtimeNs, Save: tc.save}
+			if err := g2.f.Resolve(context.Background(), act); !errors.Is(err, errLocalChanged) {
+				t.Fatalf("Resolve = %v, want errLocalChanged", err)
+			}
+			if got, ok := g2.read("b.txt"); !ok || got != "edited meanwhile, longer" {
+				t.Fatalf("local file after the discard = %q, %v", got, ok)
+			}
+			if rows, _ := g2.f.DB.held(); len(rows) != 1 {
+				t.Fatalf("held after the refused discard: %+v", rows)
+			}
+			if items, _, _ := g2.f.HeldItems(); len(items) != 1 || items[0].Note != "local" {
+				t.Fatalf("held items = %+v", items)
+			}
+		})
 	}
 }
