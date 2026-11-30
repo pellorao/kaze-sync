@@ -129,14 +129,17 @@ func (s *Server) deliver(id int64) []proto.Action {
 	return out
 }
 
+// sortHeld puts a private slice of held changes in path order.
+func sortHeld(items []proto.HeldItem) {
+	sort.SliceStable(items, func(i, j int) bool { return items[i].Path < items[j].Path })
+}
+
 // heldSnap is the digest of what one scope holds: every change's path, kind, reason, base version, size and mtime,
-// in path order. The dialog carries it (field snap), so a decision on a whole scope or a folded directory applies
+// in path order (the caller sorts, see sortHeld). The dialog carries it (field snap), so a decision on a whole scope or a folded directory applies
 // only to what the dialog showed; counts alone miss a file inside a folded row that was edited and reported again.
 func heldSnap(items []proto.HeldItem) string {
-	sorted := append([]proto.HeldItem(nil), items...)
-	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
 	h := sha256.New()
-	for _, it := range sorted {
+	for _, it := range items {
 		h.Write([]byte(strings.Join([]string{it.Path, it.Kind, it.Reason, strconv.FormatInt(it.BaseSeq, 10), strconv.FormatInt(it.Size, 10), strconv.FormatInt(it.MtimeNs, 10), ""}, "\x00")))
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
@@ -172,12 +175,22 @@ func (s *Server) resolveHandler(w http.ResponseWriter, r *http.Request) error {
 	valid := func(a string) bool { return a == proto.ActUpload || a == proto.ActOverwrite || a == proto.ActDiscard }
 	scope := r.FormValue("scope")
 	seen, _ := strconv.ParseInt(r.FormValue("seen"), 10, 64)
-	// A dialog drawn from other contents (a posted snap that differs from the scope's digest now) decides nothing,
-	// not even its single rows: the approver chose them together with what is no longer there. A post without snap
-	// (a page drawn before the field existed) keeps the older rule of the seen seq only.
-	if snap := r.FormValue("snap"); snap != "" && scope != "" {
+	wholeAct := r.FormValue("action")
+	// a folded directory row (design 2.8.11) takes the whole-scope actions for what is under it
+	dirAct := map[string]string{}
+	dirs, das := r.PostForm["dr"], r.PostForm["da"]
+	for i := 0; i < len(dirs) && i < len(das); i++ {
+		if dirs[i] != "" && (das[i] == proto.ActOverwrite || das[i] == proto.ActDiscard) {
+			dirAct[dirs[i]] = das[i]
+		}
+	}
+	whole := scope != "" && valid(wholeAct)
+	byDir := scope != "" && len(dirAct) > 0
+	// The scope's held changes are read once, here: the digest check and the expansion of a whole-scope or
+	// folded-directory decision work on the same list, so a change reported in between is not decided unseen.
+	var cur []proto.HeldItem
+	if whole || byDir {
 		s.mu.Lock()
-		var cur []proto.HeldItem
 		if rep := s.reports[devID]; rep != nil {
 			for _, it := range rep.held[f.ID] {
 				if it.Scope == scope {
@@ -186,7 +199,13 @@ func (s *Server) resolveHandler(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		s.mu.Unlock()
-		if snap != heldSnap(cur) {
+		sortHeld(cur)
+		// A dialog drawn from other contents (a posted snap that differs from the scope's digest now) decides
+		// nothing, not even its single rows when the form mixes them with a whole decision: the approver chose them
+		// together with what is no longer there. A form of single rows only is not bound to the digest, since each
+		// row carries its own version check. A post without snap (a page drawn before the field existed) keeps the
+		// older rule of the seen seq only.
+		if snap := r.FormValue("snap"); snap != "" && snap != heldSnap(cur) {
 			http.Redirect(w, r, "/folders/"+strconv.FormatInt(f.ID, 10)+"?dir="+url.QueryEscape(strings.TrimSpace(r.FormValue("dir")))+"&held="+strconv.FormatInt(devID, 10)+keepDeleted(r), http.StatusSeeOther)
 			return nil
 		}
@@ -194,31 +213,16 @@ func (s *Server) resolveHandler(w http.ResponseWriter, r *http.Request) error {
 	// batch decides on every held change of the scope that the server has not changed since the dialog was drawn and
 	// to which pick gives an action; like the whole-scope buttons it replaces a decision still waiting for the device.
 	batch := func(pick func(path string) string) {
-		type picked struct {
-			it  proto.HeldItem
-			act string
-		}
-		s.mu.Lock()
-		var items []picked
-		if rep := s.reports[devID]; rep != nil {
-			for _, it := range rep.held[f.ID] {
-				if it.Scope != scope {
-					continue
+		for _, it := range cur {
+			if act := pick(it.Path); act != "" {
+				if sq := s.serverSeq(f.ID, it.Path); sq <= seen {
+					acts = append(acts, proto.Action{Folder: f.ID, Path: it.Path, Action: act, Expect: &sq, Size: it.Size, MtimeNs: it.MtimeNs, Save: save})
 				}
-				if act := pick(it.Path); act != "" {
-					items = append(items, picked{it, act})
-				}
-			}
-		}
-		s.mu.Unlock()
-		for _, p := range items {
-			if cur := s.serverSeq(f.ID, p.it.Path); cur <= seen {
-				acts = append(acts, proto.Action{Folder: f.ID, Path: p.it.Path, Action: p.act, Expect: &cur, Size: p.it.Size, MtimeNs: p.it.MtimeNs, Save: save})
 			}
 		}
 	}
-	if act := r.FormValue("action"); scope != "" && valid(act) {
-		batch(func(string) string { return act })
+	if whole {
+		batch(func(string) string { return wholeAct })
 	} else {
 		rows, as := r.PostForm["r"], r.PostForm["a"]
 		for i := 0; i < len(rows) && i < len(as); i++ {
@@ -231,16 +235,7 @@ func (s *Server) resolveHandler(w http.ResponseWriter, r *http.Request) error {
 			mtime, _ := strconv.ParseInt(parts[2], 10, 64)
 			acts = append(acts, proto.Action{Folder: f.ID, Path: parts[3], Action: as[i], Expect: &exp, Size: size, MtimeNs: mtime, Save: save})
 		}
-		// a folded directory row (design 2.8.11) takes the whole-scope actions for what is under it; one pass over the
-		// held changes looks each one's parent directories up, instead of one pass per directory row
-		dirAct := map[string]string{}
-		dirs, das := r.PostForm["dr"], r.PostForm["da"]
-		for i := 0; i < len(dirs) && i < len(das); i++ {
-			if dirs[i] != "" && (das[i] == proto.ActOverwrite || das[i] == proto.ActDiscard) {
-				dirAct[dirs[i]] = das[i]
-			}
-		}
-		if scope != "" && len(dirAct) > 0 {
+		if byDir {
 			batch(func(p string) string {
 				for i := strings.LastIndexByte(p, '/'); i > 0; i = strings.LastIndexByte(p[:i], '/') {
 					if act, ok := dirAct[p[:i]]; ok {
@@ -364,7 +359,7 @@ func (s *Server) heldView(folder, devID int64) (*heldDevView, error) {
 				g.Other = lastOtherWriter(db, name, g.Scope)
 			}
 		}
-		sort.SliceStable(items, func(i, j int) bool { return items[i].Path < items[j].Path })
+		sortHeld(items)
 		g.Snap = heldSnap(items)
 		k := heldFoldDepth(items, g.Path)
 		g.Folded = k > 0

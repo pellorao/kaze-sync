@@ -235,7 +235,8 @@ func selectionID(folder, devID string, o resolveOpts, plans []plan) string {
 	for _, p := range plans {
 		put("plan", p.g.Scope, p.g.Path, p.g.Why, strconv.FormatBool(p.g.Truncated), strconv.FormatBool(p.g.Waiting))
 		if p.rows == nil { // only a decision on the scope itself depends on all of it
-			put(p.g.Hidden.Get("snap"))
+			// folded rows hide server revisions as well: the folder's latest seq (field seen) ties the approval to them
+			put(p.g.Hidden.Get("snap"), p.g.Hidden.Get("seen"))
 		}
 		rows := p.rows
 		if rows == nil {
@@ -268,6 +269,20 @@ func describe(w io.Writer, o resolveOpts, p plan) {
 		}
 		fmt.Fprintf(w, "    - %s\n", r.Path)
 	}
+}
+
+// resolveGrace is the least time a read after the submit may take, so that -wait 1s still reads once.
+var resolveGrace = 2 * time.Second
+
+// until returns a copy of the client whose requests end by the deadline (but not before resolveGrace), so that
+// polling does not run on for the client's full timeout past -wait.
+func until(c *http.Client, deadline time.Time) *http.Client {
+	rc := *c
+	rc.Timeout = max(time.Until(deadline), resolveGrace)
+	if c.Timeout > 0 {
+		rc.Timeout = min(rc.Timeout, c.Timeout)
+	}
+	return &rc
 }
 
 func pageOf(c *http.Client, u string) (string, error) {
@@ -386,17 +401,27 @@ func runResolve(c *http.Client, base string, rep *report, o resolveOpts, w io.Wr
 	}
 	fmt.Fprintln(w, "submitted; waiting for the device to carry it out")
 	deadline := time.Now().Add(o.Wait)
+	states := make([]string, len(plans))
+	for i := range states {
+		states[i] = "waiting" // accepted by the server; the last state seen until a read says more
+	}
 	for {
-		states := make([]string, len(plans))
-		page, err := pageOf(c, pageURL)
-		if err != nil {
+		rc := until(c, deadline)
+		page, err := pageOf(rc, pageURL)
+		if err != nil && !time.Now().Before(deadline) {
+			fmt.Fprintln(w, "adminstatus: the read ran past -wait:", err)
+			page, err = "", nil
+		} else if err != nil {
 			fmt.Fprintln(w, "adminstatus:", err)
 			return 2
 		}
 		left := 0
 		after := parseHeld(page, folder)
 		for i, p := range plans {
-			if states[i] = planState(p, after); states[i] != "gone" {
+			if page != "" {
+				states[i] = planState(p, after)
+			}
+			if states[i] != "gone" {
 				left++
 			}
 		}
@@ -404,7 +429,7 @@ func runResolve(c *http.Client, base string, rep *report, o resolveOpts, w io.Wr
 			for i, p := range plans {
 				fmt.Fprintf(w, "  scope %s: %s\n", p.g.Scope, map[string]string{"gone": "gone from the dialog", "waiting": "decision accepted, the device has not carried it out yet", "open": "still open: the server did not take the decision"}[states[i]])
 			}
-			if ov, err := pageOf(c, base+"/"); err == nil {
+			if ov, err := pageOf(rc, base+"/"); err == nil {
 				printNotices(w, parseNotices(ov))
 			}
 			if left > 0 {
