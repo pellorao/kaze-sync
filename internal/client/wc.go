@@ -536,7 +536,7 @@ func (f *Folder) Resolve(ctx context.Context, act proto.Action) error {
 		return f.failNote(p, "local", errLocalChanged)
 	}
 	if act.Action == ActDiscard {
-		err = f.discard(ctx, h, act)
+		err = f.discard(ctx, h, act, st, serr)
 	} else {
 		err = f.uploadHeld(ctx, h, st, act)
 	}
@@ -617,7 +617,8 @@ func (f *Folder) uploadHeld(ctx context.Context, h heldRow, st cfs.Entry, act pr
 }
 
 // discard sets the local version of the held path aside (or removes it) and takes the server's.
-func (f *Folder) discard(ctx context.Context, h heldRow, act proto.Action) error {
+// before and berr are the local path as Resolve saw it when it accepted the decision.
+func (f *Folder) discard(ctx context.Context, h heldRow, act proto.Action, before cfs.Entry, berr error) error {
 	res, err := f.probe(ctx, false, h.Path)
 	if err != nil {
 		return err
@@ -633,9 +634,11 @@ func (f *Folder) discard(ctx context.Context, h heldRow, act proto.Action) error
 		}
 	}
 	// The probe took a round trip: look at the local path again right before it is moved or removed, so a save
-	// made meanwhile (an editor's autosave) is not lost; the user did not decide about that version.
+	// made meanwhile (an editor's autosave) is not lost; the user did not decide about that version. A directory
+	// that was not there before is such a change too (localChanged lets a directory pass): it would go to the
+	// expiring .syncsaved storage, the only copy of what an app just created.
 	st, serr := f.FS.Stat(h.Path)
-	if localChanged(h, st, serr) {
+	if localChanged(h, st, serr) || serr == nil && st.IsDir && (berr != nil || !before.IsDir) {
 		return errLocalChanged
 	}
 	if serr == nil {
