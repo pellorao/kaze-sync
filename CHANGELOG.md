@@ -4,6 +4,23 @@
 
 Notable changes to kaze-sync are grouped by release below; versions follow `vMAJOR.MINOR.PATCH`.
 
+## v0.8.0 - 2026-11-30
+
+Minor release: the admin status tool can decide held changes, edit exclusion rules and run the Web-only operations; the held-changes dialog is bound to a snapshot of what it shows; client fixes for discarding and for the `since` of unsent changes.
+
+### Added
+
+- `tools/adminstatus` lists the bell's errors and warnings and decides held changes from a script (`-resolve`, a dry run unless `-yes -approve ID`, where the dry run prints the selection ID and a changed selection submits nothing), appends exclusion rule lines (`-rules`, a preview with the number of files the save would delete, saved only with `-apply`), and has one verb for each operation that was Web-only (`device-add`, `device-revoke`, `device-map`, `folder-new`, `folder-delete`, `settings`, `writectl`, `wc-ack`, `restore`; a dry run unless `-yes`). A device or folder reference that is both an ID and another entry's name is refused as ambiguous.
+- `go run ./tools/release` prunes `dist/` to the newest two versions after a build (a version with no GitHub release is kept).
+
+### Fixed
+
+- The held-changes dialog binds a whole-scope or folded-directory decision to a digest of the held changes it showed; the server recomputes it when queuing and refuses the whole form when it differs, so a folded row can no longer hide a change made on the device after the page was drawn (path-only decisions are checked per row). This needs the new server; an older page still relies on its row count only.
+- Discard rechecks the held file's size and modification time after the server probe, right before it moves or removes the file, and keeps it frozen when it changed meanwhile (an editor's autosave); a held change whose server copy another device deleted is discarded against the deletion's sequence instead of being rejected.
+- Client: the `since` sent with later changes no longer runs ahead of files it has not sent yet (young files, files changed while read, failed uploads), and thawing a scope keeps the dirty mark of scopes with unsent changes (design 2.8.6).
+- Web UI: the response of an older page refresh can no longer overwrite a newer one.
+- `tools/adminstatus -resolve -yes` polls every 10 seconds instead of 2 and stops at the `-wait` deadline; a redirect to the login page after a lost session is reported as a failure; verbs log in without collecting the status report.
+
 ## v0.7.6 - 2026-11-28
 
 Patch release: follow-up fixes to the client, the server and the Web UI.
