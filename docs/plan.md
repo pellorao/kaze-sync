@@ -61,9 +61,9 @@
 
 虚拟机由另一项工作构建, 结果另行报告; 本计划只规定它需要具备的性质, 确切步骤放在新项目的 `e2e/vm/` 程序中, 可重复执行以重建基线:
 
-- 用 OpenWrt Image Builder 生成定制的 x86-64 镜像 (或修改官方 combined-efi 镜像), 包含数据盘所需的软件包 (例如 block-mount, ext4 支持).
+- 用 OpenWrt Image Builder 生成定制的 x86-64 镜像 (或修改官方 combined-efi 镜像), 包含数据盘所需的软件包 (例如 ext4 支持).
 - `uci-defaults` 脚本在首次启动时完成设置: 写入本项目专用的 SSH 公钥, 预置 dropbear 主机密钥 (首次启动前已知, 可直接固定), 网络改为在 `vmnet8` 中可达 (关闭 OpenWrt 自带的 DHCP 服务, 避免与 VMware 的冲突), 时区 UTC.
-- 第二块虚拟磁盘作为数据盘, 格式化为 ext4 并按 fstab 挂载, 模拟目标路由器的 1 TB 盘.
+- 第二块虚拟磁盘作为数据盘, 格式化为 ext4 并由 `/etc/rc.local` 挂载 (不装 block-mount, 与设计 11 节一致), 模拟目标路由器的 1 TB 盘.
 - 转换为 VMDK, 手写 `.vmx` (NAT, `tools.syncTime = "FALSE"`), 拍下干净快照 (例如 `clean`).
 - 驱动使用 e2e 配置中的固定 IP (`ip`, 由首次启动配置设置), 不向 VMware 询问地址: OpenWrt 的 open-vm-tools 不支持 VIX 的 `getGuestIPAddress` (设计 11 节).
 
@@ -156,7 +156,7 @@ M3 内的产品代码 (约 30): 健康检查端点 `/healthz`, `--no-autostart`.
 
 ## M8: 普通 Linux 服务端安装 (约 80 行)
 
-内容 (设计 9.1 "systemd 与 OpenRC"): `install` 按 `/etc/openwrt_release`, `/run/systemd/system`, `/sbin/openrc-run` 识别服务管理器, 都不是时拒绝; systemd unit 与 OpenRC 脚本的写入, 启用与重启; `useradd` 与 busybox `adduser` 两种系统用户创建; 普通 Linux 上不做数据目录的设备号检查, 带 `--wan` 时报错; `admin-password` 和 `install` 末尾按服务管理器重启服务; `docs/operations.md` 补普通 Linux 的安装, 启停, 日志, 放行端口和备份步骤, 以及 OpenWrt 只有一块盘时在同一块盘上新建分区并挂载的步骤.
+内容 (设计 9.1 "systemd 与 OpenRC"): `install` 识别服务管理器 (顺序见设计 9.1), 都不是时拒绝; systemd unit 与 OpenRC 脚本的写入, 启用与重启; `useradd` 与 busybox `adduser` 两种系统用户创建; 普通 Linux 上不做数据目录的设备号检查, 带 `--wan` 时报错; `admin-password` 和 `install` 末尾按服务管理器重启服务; `docs/operations.md` 补普通 Linux 的安装, 启停, 日志, 放行端口和备份步骤, 以及 OpenWrt 只有一块盘时在同一块盘上新建分区并挂载的步骤.
 
 验收标准:
 
@@ -186,7 +186,7 @@ M3 内的产品代码 (约 30): 健康检查端点 `/healthz`, `--no-autostart`.
 - 设计 4.3 与 "测试策略" 中 Web Push 的单元测试通过 (RFC 8291 测试向量, 假推送服务与假时钟).
 - 每类推送事件在铃铛里都有对应条目; 自签名模式下设置卡片说明原因.
 - 部署后用户的手机 (导入 CA 后) 收到一次测试推送; 每日检查记录 Web Push 延迟.
-- 空闲 CPU 与内存与上一版相比没有明显增加.
+- 资源测量同 M9 (设计 "首要目标"): 空闲 CPU 与内存与上一版相比没有明显增加.
 
 ## 开发与验证方式
 
