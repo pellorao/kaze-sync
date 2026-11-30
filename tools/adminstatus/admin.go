@@ -17,7 +17,7 @@ import (
 // control, restore). Each one is a dry run that prints what it would send; only -yes submits it. The web handlers
 // answer a success with a redirect and a refusal with a page that carries the message, which refusal() reads.
 
-const adminVerbs = "device-add, device-revoke, device-map, folder-new, folder-delete, settings, writectl, wc-ack, restore"
+const adminVerbs = "device-add, device-revoke, device-map, folder-new, folder-delete, settings, writectl, wc-ack, restore, push-del, push-test, versions, ls"
 
 var (
 	errMsgRe    = regexp.MustCompile(`class="err-msg"[^>]*>([^<]+)<`)
@@ -146,7 +146,7 @@ func runAdmin(c *http.Client, base string, args []string, w io.Writer) int {
 		name    = fs.String("name", "", "device-add, folder-new: the name")
 		device  = fs.String("device", "", "device name or id")
 		folder  = fs.String("folder", "", "folder name or id")
-		path    = fs.String("path", "", "device-map: the device's local path; writectl, restore: a path inside the folder")
+		path    = fs.String("path", "", "device-map: the device's local path; writectl, restore, versions: a path inside the folder")
 		adopt   = fs.Bool("adopt", false, "device-map: adopt the files already in the path")
 		unmap   = fs.Bool("unmap", false, "device-map: remove the mapping of -folder")
 		keep    = fs.Int("keep-days", -1, "settings: how many days old versions are kept (1-3650)")
@@ -156,6 +156,9 @@ func runAdmin(c *http.Client, base string, args []string, w io.Writer) int {
 		at      = fs.String("time", "", "restore: UTC time YYYY-MM-DD HH:MM[:SS]: bring back what -path held then")
 		version = fs.Int64("version", 0, "restore: bring back this old version of a file (its id)")
 		last    = fs.Bool("last", false, "restore: bring back the last content of the deleted file -path")
+		sub     = fs.String("sub", "", "push-del, push-test: the notification subscription id")
+		dir     = fs.String("dir", "", "ls: the directory inside the folder (default: the top)")
+		deleted = fs.Bool("deleted", false, "ls: include the deleted files")
 		filter  = fs.String("filter", "", "restore -time: only preview paths matching this glob")
 	)
 	if err := fs.Parse(args[1:]); err != nil {
@@ -186,6 +189,14 @@ func runAdmin(c *http.Client, base string, args []string, w io.Writer) int {
 		code, err = a.wcAck(*folder)
 	case "restore":
 		code, err = a.restore(*folder, *path, *at, *version, *last, *filter)
+	case "push-del":
+		code, err = a.pushDel(*sub)
+	case "push-test":
+		code, err = a.pushTest(*sub)
+	case "versions":
+		code, err = a.versions(*folder, *path)
+	case "ls":
+		code, err = a.ls(*folder, *dir, *deleted)
 	default:
 		err = fmt.Errorf("unknown verb %q (verbs: %s)", args[0], adminVerbs)
 	}

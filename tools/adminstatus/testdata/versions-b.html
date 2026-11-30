@@ -1,0 +1,20 @@
+<dialog id="dlg-versions" class="dlg wide" data-autoopen data-clear="file,rv" aria-labelledby="vh-t">
+<div class="dlg-h"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/static/icons.svg#i-history"/></svg><h3 id="vh-t">版本历史 <span class="mono muted small">sub/b.txt</span></h3><button type="button" class="icon-btn x" data-close aria-label="关闭"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/static/icons.svg#i-x"/></svg></button></div>
+<div class="dlg-b">
+
+<div class="tscroll"><table class="vers">
+<thead><tr><th scope="col">时间 <span class="tzn" data-tzname>(UTC)</span></th><th scope="col" class="r">大小</th><th scope="col" class="dev">来源设备</th><th scope="col" class="r"></th></tr></thead>
+<tbody>
+<tr>
+<td class="num"><time datetime="2030-11-01T12:00:00Z">2030-11-01 12:00:00</time><div class="sm-meta">dev</div></td><td class="r num"></td><td class="dev">dev</td>
+<td class="r"><span class="tag">已删除</span></td>
+</tr><tr>
+<td class="num"><time datetime="2030-11-01T12:00:00Z">2030-11-01 12:00:00</time><div class="sm-meta">dev</div></td><td class="r num">3 B</td><td class="dev">dev</td>
+<td class="r"><button type="button" class="btn sm" data-ask="2" aria-expanded="false" aria-controls="ask-2"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><use href="/static/icons.svg#i-restore"/></svg>恢复</button></td>
+</tr>
+</tbody></table></div>
+<form method="post" action="/folders/1/restore" class="ask" id="ask-2" role="group" aria-labelledby="ask-q-2" hidden><span class="q" id="ask-q-2"><time datetime="2030-11-01T12:00:00Z">2030-11-01 12:00:00</time> - 恢复这个版本? 当前内容会进入版本历史</span><span class="acts"><button type="button" class="btn sm" data-ask-cancel="2">取消</button> <button class="btn sm primary">恢复</button></span>
+<input type="hidden" name="version" value="2"><input type="hidden" name="dir" value=""></form>
+</div>
+<div class="dlg-f"><button type="button" class="btn" data-close>关闭</button></div>
+</dialog>
