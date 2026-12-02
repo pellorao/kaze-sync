@@ -11,10 +11,14 @@ import (
 	"time"
 )
 
-type osFS struct{ root string }
+// osFS.lstat is os.Lstat; a test replaces it to show a Windows junction (ModeIrregular), which Linux cannot create.
+type osFS struct {
+	root  string
+	lstat func(string) (os.FileInfo, error)
+}
 
 // OS returns the real file system below the directory root.
-func OS(root string) FS { return osFS{root} }
+func OS(root string) FS { return osFS{root: root, lstat: os.Lstat} }
 
 func (o osFS) abs(p string) string { return filepath.Join(o.root, filepath.FromSlash(p)) }
 
@@ -61,7 +65,8 @@ func (o osFS) Stat(p string) (Entry, error) {
 	return entry(fi), nil
 }
 
-// guard fails with ErrLinkOnPath when a directory above p, below the root, is a symbolic link. Every operation that
+// guard fails with ErrLinkOnPath when a directory above p, below the root, is a symbolic link or any other reparse
+// point (a Windows junction is ModeIrregular). Every operation that
 // touches the file system calls it first: the sync engine never works below a link, so one found there was planted
 // or replaced meanwhile, and following it could write outside the root.
 func (o osFS) guard(p string) error {
@@ -69,11 +74,11 @@ func (o osFS) guard(p string) error {
 		if p[i] != '/' || i == 0 {
 			continue
 		}
-		fi, err := os.Lstat(o.abs(p[:i]))
+		fi, err := o.lstat(o.abs(p[:i]))
 		if err != nil {
 			return nil // missing: the operation itself reports it
 		}
-		if fi.Mode()&os.ModeSymlink != 0 {
+		if fi.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
 			return fmt.Errorf("%s: %w", p[:i], ErrLinkOnPath)
 		}
 	}
