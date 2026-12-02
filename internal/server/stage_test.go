@@ -184,8 +184,9 @@ func TestStageLimits(t *testing.T) {
 
 func TestStageNoSpace(t *testing.T) {
 	se := newStageEnv(t)
+	old := freeSpace
 	freeSpace = func(string) (uint64, bool) { return 1 << 30, true }
-	t.Cleanup(func() { freeSpace = freeBytes })
+	t.Cleanup(func() { freeSpace = old })
 	// The first segment is all missing blocks, so the whole file (70000 x 256 KiB) is needed: far above 1 GiB.
 	missing := make([]proto.Hash, 100)
 	for i := range missing {

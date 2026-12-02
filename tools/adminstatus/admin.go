@@ -17,8 +17,6 @@ import (
 // control, restore). Each one is a dry run that prints what it would send; only -yes submits it. The web handlers
 // answer a success with a redirect and a refusal with a page that carries the message, which refusal() reads.
 
-const adminVerbs = "device-add, device-revoke, device-map, folder-new, folder-delete, settings, writectl, wc-ack, restore, push-del, push-test, versions, ls"
-
 var (
 	errMsgRe    = regexp.MustCompile(`class="err-msg"[^>]*>([^<]+)<`)
 	codeBigRe   = regexp.MustCompile(`<span class="code-big">([^<]+)</span>`)
@@ -173,37 +171,40 @@ func runAdmin(c *http.Client, base string, args []string, w io.Writer) int {
 		a.say("adminstatus: unexpected argument %q", fs.Arg(0))
 		return 2
 	}
+	// The one list of verbs: the dispatch below and the usage message come from it.
+	verbs := []struct {
+		name string
+		run  func() (int, error)
+	}{
+		{"device-add", func() (int, error) { return a.deviceAdd(*name) }},
+		{"device-revoke", func() (int, error) { return a.deviceRevoke(*device) }},
+		{"device-map", func() (int, error) { return a.deviceMap(*device, *folder, *path, *adopt, *unmap) }},
+		{"folder-new", func() (int, error) { return a.folderNew(*name) }},
+		{"folder-delete", func() (int, error) { return a.folderDelete(*folder) }},
+		{"settings", func() (int, error) { return a.settings(*keep, *tz, *window) }},
+		{"writectl", func() (int, error) { return a.writectl(*folder, *path, *mode, *device) }},
+		{"wc-ack", func() (int, error) { return a.wcAck(*folder) }},
+		{"restore", func() (int, error) { return a.restore(*folder, *path, *at, *version, *last, *filter) }},
+		{"push-del", func() (int, error) { return a.pushDel(*sub) }},
+		{"push-test", func() (int, error) { return a.pushTest(*sub) }},
+		{"versions", func() (int, error) { return a.versions(*folder, *path) }},
+		{"ls", func() (int, error) { return a.ls(*folder, *dir, *deleted) }},
+	}
+	var names []string
+	for _, v := range verbs {
+		names = append(names, v.name)
+	}
+	var code int
 	var err error
-	code := 0
-	switch args[0] {
-	case "device-add":
-		code, err = a.deviceAdd(*name)
-	case "device-revoke":
-		code, err = a.deviceRevoke(*device)
-	case "device-map":
-		code, err = a.deviceMap(*device, *folder, *path, *adopt, *unmap)
-	case "folder-new":
-		code, err = a.folderNew(*name)
-	case "folder-delete":
-		code, err = a.folderDelete(*folder)
-	case "settings":
-		code, err = a.settings(*keep, *tz, *window)
-	case "writectl":
-		code, err = a.writectl(*folder, *path, *mode, *device)
-	case "wc-ack":
-		code, err = a.wcAck(*folder)
-	case "restore":
-		code, err = a.restore(*folder, *path, *at, *version, *last, *filter)
-	case "push-del":
-		code, err = a.pushDel(*sub)
-	case "push-test":
-		code, err = a.pushTest(*sub)
-	case "versions":
-		code, err = a.versions(*folder, *path)
-	case "ls":
-		code, err = a.ls(*folder, *dir, *deleted)
-	default:
-		err = fmt.Errorf("unknown verb %q (verbs: %s)", args[0], adminVerbs)
+	known := false
+	for _, v := range verbs {
+		if v.name == args[0] {
+			known = true
+			code, err = v.run()
+		}
+	}
+	if !known {
+		err = fmt.Errorf("unknown verb %q (verbs: %s)", args[0], strings.Join(names, ", "))
 	}
 	if err != nil {
 		a.say("adminstatus: %v", err)

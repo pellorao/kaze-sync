@@ -170,15 +170,15 @@ func TestVersions(t *testing.T) {
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("rows %v err %v", rows, err)
 	}
-	if rows[0].Mark != "current" || rows[0].ID != "" || rows[0].Size != "11 B" {
+	if rows[0].State != "current" || rows[0].ID != "" || rows[0].Size != "11 B" {
 		t.Errorf("current row %+v", rows[0])
 	}
-	if rows[1].ID == "" || rows[1].Mark != "" || rows[1].Device != "dev" {
+	if rows[1].ID == "" || rows[1].State != "" || rows[1].Device != "dev" {
 		t.Errorf("old row %+v", rows[1])
 	}
 	mustHave(t, out, "id "+rows[1].ID, "current")
 	rows, _ = parseVersions(readFixture(t, "versions-b"))
-	if len(rows) != 2 || rows[0].Mark != "current, deleted" || rows[1].ID == "" {
+	if len(rows) != 2 || rows[0].State != "current, deleted" || rows[1].ID == "" {
 		t.Errorf("deleted file rows %+v", rows)
 	}
 	code, out = runBrowse(t, newBrowse(), "versions", "-folder", "7", "-path", "zzz")
