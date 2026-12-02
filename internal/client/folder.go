@@ -408,6 +408,7 @@ func (f *Folder) walk(dir string, files map[string]found, failed map[string]bool
 			files[p] = found{e: e, link: true}
 		case e.IsSymlink:
 			f.note(p, proto.KindSkipped, "not a regular file, directory or symbolic link (a Windows junction?): not synced")
+			failed[p] = true // like a directory that cannot be read: its old records are not taken for deleted
 		case e.IsDir:
 			if skip == nil || !skip(p) {
 				f.walk(p, files, failed, skip)
@@ -694,7 +695,7 @@ func (f *Folder) scan(ctx context.Context, dirs []string, rep *Report) error {
 			drop = append(drop, p) // newly excluded: forget it, delete nothing (design 8.3)
 			continue
 		}
-		if underFailed(failed, p) {
+		if failed[p] || underFailed(failed, p) {
 			continue
 		}
 		items = append(items, &item{path: p, del: true, reset: local[p].Seq == 0, op: proto.Op{Path: p, BaseSeq: local[p].Seq}})
