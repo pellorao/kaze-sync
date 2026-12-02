@@ -319,3 +319,37 @@ func TestOSRefusesToWorkBelowALink(t *testing.T) {
 		t.Fatal("removing the link removed its target's content")
 	}
 }
+
+// A Windows junction (ModeIrregular) on the path is a link too: nothing is read or written below it. Linux cannot
+// create one, so the test shows the directory "dir" as irregular through osFS.lstat.
+func TestOSGuardRejectsJunction(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "dir"), 0o755)
+	os.WriteFile(filepath.Join(root, "dir", "a"), []byte("a"), 0o644)
+	f := osFS{root: root, lstat: func(p string) (os.FileInfo, error) {
+		fi, err := os.Lstat(p)
+		if err == nil && filepath.Base(p) == "dir" {
+			return irregular{fi}, nil
+		}
+		return fi, err
+	}}
+	if err := f.Remove("dir/a"); !errors.Is(err, ErrLinkOnPath) {
+		t.Fatalf("Remove below a junction = %v", err)
+	}
+	if _, err := f.Open("dir/a"); !errors.Is(err, ErrLinkOnPath) {
+		t.Fatalf("Open below a junction = %v", err)
+	}
+	if _, err := f.Stat("dir/a"); !errors.Is(err, ErrLinkOnPath) {
+		t.Fatalf("Stat below a junction = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "dir", "a")); err != nil {
+		t.Fatal("the file below the junction was removed")
+	}
+	if _, err := f.Stat("dir"); err != nil {
+		t.Fatalf("the junction itself must stay visible: %v", err)
+	}
+}
+
+type irregular struct{ os.FileInfo }
+
+func (irregular) Mode() os.FileMode { return os.ModeIrregular }
