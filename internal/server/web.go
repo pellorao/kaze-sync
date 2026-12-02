@@ -775,12 +775,13 @@ func (s *Server) ruleHits(folder int64, name, global, own string) ([]ruleHit, er
 	}
 	defer rows.Close()
 	var out []ruleHit
+	c := m.Cached() // the files of a directory are listed together: judge each directory once
 	for rows.Next() {
 		h := ruleHit{Folder: folder, Name: name}
 		if err := rows.Scan(&h.Path, &h.Seq); err != nil {
 			return nil, err
 		}
-		if m.ExcludedPath(h.Path, false) {
+		if c.ExcludedPath(h.Path, false) {
 			out = append(out, h)
 		}
 	}

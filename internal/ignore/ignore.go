@@ -107,3 +107,32 @@ func (m *Matcher) ExcludedPath(path string, isDir bool) bool {
 	}
 	return m.Excluded(path, isDir)
 }
+
+// Cached answers ExcludedPath for many paths of one tree: a directory (and so its ancestors) is judged once, not
+// once for every file below it. It keeps a result per directory: use one for one pass over a list, not for good.
+type Cached struct {
+	m    *Matcher
+	dirs map[string]bool // a directory -> whether it or an ancestor is excluded
+}
+
+func (m *Matcher) Cached() *Cached { return &Cached{m: m, dirs: map[string]bool{}} }
+
+// ExcludedPath gives the same answer as Matcher.ExcludedPath.
+func (c *Cached) ExcludedPath(path string, isDir bool) bool {
+	if i := strings.LastIndexByte(path, '/'); i >= 0 && c.dirExcluded(path[:i]) {
+		return true
+	}
+	return c.m.Excluded(path, isDir)
+}
+
+func (c *Cached) dirExcluded(dir string) bool {
+	if v, ok := c.dirs[dir]; ok {
+		return v
+	}
+	v := c.m.Excluded(dir, true)
+	if i := strings.LastIndexByte(dir, '/'); !v && i >= 0 {
+		v = c.dirExcluded(dir[:i])
+	}
+	c.dirs[dir] = v
+	return v
+}
