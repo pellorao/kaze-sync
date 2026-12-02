@@ -26,6 +26,8 @@ func TestMain(m *testing.M) {
 	if runtime.GOOS == "windows" { // the server runs on OpenWrt only
 		os.Exit(0)
 	}
+	// Tests do not depend on the free space of the machine; tests of the space check set their own value.
+	freeSpace = func(string) (uint64, bool) { return 1 << 50, true }
 	os.Exit(m.Run())
 }
 

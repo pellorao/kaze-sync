@@ -188,24 +188,24 @@ func (s *Server) resolveHandler(w http.ResponseWriter, r *http.Request) error {
 	byDir := scope != "" && len(dirAct) > 0
 	// The scope's held changes are read once, here: the digest check and the expansion of a whole-scope or
 	// folded-directory decision work on the same list, so a change reported in between is not decided unseen.
-	var cur []proto.HeldItem
+	var scopeHeld []proto.HeldItem
 	if whole || byDir {
 		s.mu.Lock()
 		if rep := s.reports[devID]; rep != nil {
 			for _, it := range rep.held[f.ID] {
 				if it.Scope == scope {
-					cur = append(cur, it)
+					scopeHeld = append(scopeHeld, it)
 				}
 			}
 		}
 		s.mu.Unlock()
-		sortHeld(cur)
+		sortHeld(scopeHeld)
 		// A dialog drawn from other contents (a posted snap that differs from the scope's digest now) decides
 		// nothing, not even its single rows when the form mixes them with a whole decision: the approver chose them
 		// together with what is no longer there. A form of single rows only is not bound to the digest, since each
 		// row carries its own version check. A post without snap (a page drawn before the field existed) keeps the
 		// older rule of the seen seq only.
-		if snap := r.FormValue("snap"); snap != "" && snap != heldSnap(cur) {
+		if snap := r.FormValue("snap"); snap != "" && snap != heldSnap(scopeHeld) {
 			http.Redirect(w, r, "/folders/"+strconv.FormatInt(f.ID, 10)+"?dir="+url.QueryEscape(strings.TrimSpace(r.FormValue("dir")))+"&held="+strconv.FormatInt(devID, 10)+keepDeleted(r), http.StatusSeeOther)
 			return nil
 		}
@@ -213,7 +213,7 @@ func (s *Server) resolveHandler(w http.ResponseWriter, r *http.Request) error {
 	// batch decides on every held change of the scope that the server has not changed since the dialog was drawn and
 	// to which pick gives an action; like the whole-scope buttons it replaces a decision still waiting for the device.
 	batch := func(pick func(path string) string) {
-		for _, it := range cur {
+		for _, it := range scopeHeld {
 			if act := pick(it.Path); act != "" {
 				if sq := s.serverSeq(f.ID, it.Path); sq <= seen {
 					acts = append(acts, proto.Action{Folder: f.ID, Path: it.Path, Action: act, Expect: &sq, Size: it.Size, MtimeNs: it.MtimeNs, Save: save})
