@@ -13,7 +13,7 @@ import (
 const savedName = ".syncsaved"
 
 // savedPath is where the local file p goes: .syncsaved/<time of the scan>/<p>, a number added when taken.
-func (f *Folder) savedPath(p string) string {
+func (f *Folder) savedPath(p string) (string, error) {
 	if f.savedTS == "" {
 		f.savedTS = f.Now().Format("20060102-150405")
 	}
@@ -23,15 +23,22 @@ func (f *Folder) savedPath(p string) string {
 		if i > 0 {
 			q += "." + strconv.Itoa(i)
 		}
-		if _, err := f.FS.Stat(q); errors.Is(err, fs.ErrNotExist) {
-			return q
+		_, err := f.FS.Stat(q)
+		if errors.Is(err, fs.ErrNotExist) {
+			return q, nil
+		}
+		if err != nil { // a file or link named .syncsaved, or no access: refuse, do not wait for a free name
+			return "", err
 		}
 	}
 }
 
 // saveAway moves the local file p to .syncsaved (the same volume: a rename).
 func (f *Folder) saveAway(p string) error {
-	dst := f.savedPath(p)
+	dst, err := f.savedPath(p)
+	if err != nil {
+		return err
+	}
 	if err := f.FS.MkdirAll(path.Dir(dst)); err != nil {
 		return err
 	}

@@ -84,10 +84,10 @@ def cmap_of(path_or_font):
     return set(f.getBestCmap())
 
 
-def build(src_font, unicodes, dest, features=None):
+def build(src_font, unicodes, dest):
     opts = subset.Options()
     opts.flavor = "woff2"
-    opts.layout_features = features or ["kern", "liga", "locl", "mark", "mkmk", "ccmp", "vert", "vrt2", "case", "tnum", "zero"]  # no calt: JetBrains Mono ligatures would join characters of paths and glob rules
+    opts.layout_features = ["kern", "liga", "locl", "mark", "mkmk", "ccmp", "vert", "vrt2", "case", "tnum", "zero"]  # no calt: JetBrains Mono ligatures would join characters of paths and glob rules
     opts.hinting = False
     opts.desubroutinize = True
     opts.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]

@@ -368,7 +368,7 @@ func CheckServerCert(data string, now time.Time) error {
 
 // SetupCA turns on CA mode for the installation in data: it stores the mode and the extra names, creates the
 // CA and the server certificate, and returns the chain the service will serve.
-func SetupCA(db *sql.DB, data string, extraSAN string, setSAN bool) (*tls.Certificate, error) {
+func SetupCA(db *sql.DB, data string, extraSAN string) (*tls.Certificate, error) {
 	for _, s := range strings.Split(extraSAN, ",") {
 		if s = strings.TrimSpace(s); s != "" && !ValidSAN(s) {
 			return nil, fmt.Errorf("--san: %q is not a host name or an IP address", s)
@@ -377,7 +377,7 @@ func SetupCA(db *sql.DB, data string, extraSAN string, setSAN bool) (*tls.Certif
 	if err := EnsureCA(filepath.Join(data, CADir)); err != nil {
 		return nil, err
 	}
-	if setSAN {
+	if extraSAN != "" {
 		if err := SetMeta(db, "san", extraSAN); err != nil {
 			return nil, err
 		}
@@ -411,7 +411,7 @@ func (in *Installer) CA(o CAOptions) error {
 	if MetaString(db, "tls") != "ca" {
 		return errors.New("this installation is not in CA mode: run `install --ca` as root (clients must pin the new fingerprint)")
 	}
-	chain, err := SetupCA(db, o.Data, o.SAN, o.SAN != "")
+	chain, err := SetupCA(db, o.Data, o.SAN)
 	if err != nil {
 		return err
 	}

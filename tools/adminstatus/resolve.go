@@ -371,7 +371,7 @@ func runResolve(c *http.Client, base string, rep *report, o resolveOpts, w io.Wr
 	for _, p := range plans {
 		// folded rows hide what is under them: only the server's snapshot digest (checked again when the decision is
 		// queued) ties the approval to it
-		if o.Yes && p.rows == nil && p.g.Truncated && p.g.Hidden.Get("snap") == "" {
+		if p.rows == nil && p.g.Truncated && p.g.Hidden.Get("snap") == "" {
 			fmt.Fprintf(w, "adminstatus: scope %s is folded and the server sent no snapshot digest (an older server): nothing submitted; decide it in the web dialog or use -path on rows\n", p.g.Scope)
 			return 2
 		}
