@@ -210,7 +210,7 @@ func restoreDiff(ctx context.Context, db *sql.DB, p string, at time.Time, now in
 		}
 		var cur fileRow
 		err := cur.scan(db.QueryRow(`SELECT `+fileCols+` FROM files WHERE path=?`, v.path))
-		if err == nil && bytes.Equal(cur.hash, v.hash) && cur.link == v.link {
+		if err == nil && bytes.Equal(cur.hash, v.hash) && cur.link == v.link && cur.exec == v.exec {
 			return nil // already as it was
 		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err

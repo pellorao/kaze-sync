@@ -439,6 +439,10 @@ func (in *Installer) initState(db *sql.DB, root string, o InstallOptions) (liste
 	if _, _, err := net.SplitHostPort(listen); err != nil {
 		return "", "", fmt.Errorf("--listen: %w", err)
 	}
+	useCA := o.CA || (MetaString(db, "tls") == "ca" && o.Cert == "") // --ca also leaves certificate-file mode
+	if o.SAN != "" && !useCA {                                       // refused before anything is stored
+		return "", "", errors.New("--san needs --ca")
+	}
 	if err := SetMeta(db, "listen", listen); err != nil {
 		return "", "", err
 	}
@@ -449,15 +453,12 @@ func (in *Installer) initState(db *sql.DB, root string, o InstallOptions) (liste
 			}
 		}
 	}
-	if o.CA || (MetaString(db, "tls") == "ca" && o.Cert == "") { // --ca also leaves certificate-file mode
-		c, err := SetupCA(db, root, o.SAN, o.SAN != "")
+	if useCA {
+		c, err := SetupCA(db, root, o.SAN)
 		if err != nil {
 			return "", "", err
 		}
 		return listen, CAFingerprint(c), nil
-	}
-	if o.SAN != "" {
-		return "", "", errors.New("--san needs --ca")
 	}
 	if o.Cert != "" {
 		if err := SetMeta(db, "tls", ""); err != nil { // --cert leaves CA mode
