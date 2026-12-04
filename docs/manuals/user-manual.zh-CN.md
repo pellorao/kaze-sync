@@ -981,7 +981,7 @@ rm -r /mnt/data/kaze-sync                          # 你传给 --data 的数据�
 
 ## 附录 A: 从源码编译
 
-如果你的客户端运行在 [GitHub Releases](https://github.com/pellorao/kaze-sync/releases) 未提供预编译包的 CPU 架构上, 或者你希望自己从源码编译, 可以在任意装有 Go 的机器上编译二进制文件 (Go 版本见 `go.mod`, 当前为 1.27.3). 编译产物是静态链接的二进制文件, 没有任何外部依赖, 因此可以在开发机上一次编好再复制到服务器和各台电脑上:
+如果你的客户端运行在 [GitHub Releases](https://github.com/pellorao/kaze-sync/releases) 未提供预编译包的 CPU 架构上, 或者你希望自己从源码编译, 可以在任意装有 Go 的机器上编译二进制文件 (Go 版本见 `go.mod`, 当前为 1.27.4). 编译产物是静态链接的二进制文件, 没有任何外部依赖, 因此可以在开发机上一次编好再复制到服务器和各台电脑上:
 
 ```bash
 CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -o kaze-syncd ./cmd/kaze-syncd
