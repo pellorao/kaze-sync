@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-// The wait counts whole seconds (date +%s), so giving up takes up to one second whatever the limit.
+// Over 100 ms (serial run, about 0.8 s): the wait counts whole seconds (date +%s), so giving up takes up to one second
+// whatever the limit, and the test needs a real give-up.
 func TestWaitBlobsCmd(t *testing.T) {
 	dir := t.TempDir()
 	blobs := filepath.Join(dir, "var", "blobs")
