@@ -13,7 +13,7 @@ import (
 )
 
 func (a *Agent) pollLoop(ctx context.Context) {
-	backoff := time.Second
+	backoff := a.PollBackoff
 	for ctx.Err() == nil {
 		a.mu.Lock()
 		wait := a.unplanned()
@@ -73,7 +73,7 @@ func (a *Agent) pollLoop(ctx context.Context) {
 			backoff = min(2*backoff, time.Minute)
 			continue
 		}
-		backoff = time.Second
+		backoff = a.PollBackoff
 		a.pollDown.Store(false)
 		if !a.handlePoll(req, resp) {
 			continue
