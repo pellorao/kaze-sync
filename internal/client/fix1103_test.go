@@ -124,9 +124,8 @@ func TestAgentDropsStateOfUnmappedFolders(t *testing.T) {
 	}
 }
 
-// After the server rejected the token, the agent asks again only after AuthRetry, not at the usual backoff of a
-// second (poll.go): nothing more arrives for a while longer than that backoff.
-// Over 100 ms (serial run): must wait past the default 1 s backoff hard-coded in poll.go to prove it is not used.
+// After the server rejected the token, the agent asks again only after AuthRetry, not at the usual backoff of
+// PollBackoff (poll.go): nothing more arrives for a while longer than that backoff.
 func TestAgentBacksOffWhenTheTokenIsRejected(t *testing.T) {
 	t.Parallel()
 	var polls atomic.Int32
@@ -136,13 +135,13 @@ func TestAgentBacksOffWhenTheTokenIsRejected(t *testing.T) {
 	}))
 	defer ts.Close()
 	api := &API{Base: ts.URL, Token: "revoked", HC: ts.Client()}
-	a := &Agent{Dir: t.TempDir(), API: api, NewFS: cfs.OS, OS: runtime.GOOS, ScanInterval: time.Hour, RetryAfter: time.Hour, AuthRetry: time.Minute}
+	a := &Agent{Dir: t.TempDir(), API: api, NewFS: cfs.OS, OS: runtime.GOOS, ScanInterval: time.Hour, RetryAfter: time.Hour, AuthRetry: time.Minute, PollBackoff: 10 * time.Millisecond}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- a.Run(ctx) }()
 	defer func() { cancel(); <-done }()
 	eventually(t, "the first poll", func() bool { return polls.Load() >= 1 })
-	time.Sleep(1150 * time.Millisecond) // the usual backoff is one second
+	time.Sleep(80 * time.Millisecond) // the usual backoff is 10 ms here: several polls by now if it were used
 	if n := polls.Load(); n != 1 {
 		t.Fatalf("%d polls: asked again before AuthRetry", n)
 	}

@@ -61,6 +61,7 @@ type Agent struct {
 	Debounce                 time.Duration   // quiet time after file events before scanning (design 5.2)
 	MaxWait                  time.Duration   // longest wait from the first pending event to the scan, however busy the folder (design 5.2)
 	AuthRetry                time.Duration   // delay before trying again after the server rejected the device token (design 2.5)
+	PollBackoff              time.Duration   // first delay before polling again after a failed poll, doubling up to a minute; default 1 s
 
 	mu       sync.Mutex // guards cfg, runners, their fields below the line, and the poll state
 	cfg      proto.Config
@@ -121,6 +122,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	}
 	if a.AuthRetry == 0 {
 		a.AuthRetry = 10 * time.Minute
+	}
+	if a.PollBackoff == 0 {
+		a.PollBackoff = time.Second
 	}
 	if a.SlowRetry == nil {
 		a.SlowRetry = []time.Duration{30 * time.Second, 2 * time.Minute, 10 * time.Minute}
