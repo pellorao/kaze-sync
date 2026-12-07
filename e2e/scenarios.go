@@ -138,7 +138,7 @@ func (d *driver) syncScenarios() {
 		}
 		if err := waitFor("n.txt deleted", 60*time.Second, func() (bool, error) {
 			page, err := d.web.folderPage(ids["docs"], "dir=sub&deleted=1")
-			return strings.Contains(fileRow(page, "n.txt"), "已删除"), err
+			return strings.Contains(fileRow(page, "n.txt"), ui("fo.deleted")), err
 		}); err != nil {
 			return err
 		}
@@ -147,7 +147,7 @@ func (d *driver) syncScenarios() {
 			return err
 		}
 		m := regexp.MustCompile(`name="version" value="(\d+)"`).FindStringSubmatch(page)
-		if m == nil || !strings.Contains(page, "当前") {
+		if m == nil || !strings.Contains(page, ui("ver.current")) {
 			return fmt.Errorf("no old version listed for a.txt")
 		}
 		if _, err := d.web.ok("/folders/"+ids["docs"]+"/restore", url.Values{"version": {m[1]}}); err != nil {

@@ -533,7 +533,7 @@ func (m *m4) thirdMapping() error {
 	_, err = until("the overview to show the configuration as up to date", 40*time.Second, func() (bool, error) {
 		_, b, err := d.web.get("/")
 		row := overviewRow(b, "devices", m.linID)
-		return strings.Contains(row, "最新") && strings.Contains(row, `<span class="f">m4c</span>`), fmt.Errorf("row %q %v", firstLine(row), err)
+		return strings.Contains(row, ui("cfg.latest")) && strings.Contains(row, `<span class="f">m4c</span>`), fmt.Errorf("row %q %v", firstLine(row), err)
 	})
 	return err
 }
@@ -605,7 +605,7 @@ func (m *m4) migration() error {
 	if _, err := until("the Windows client to adopt the folder", 120*time.Second, func() (bool, error) {
 		_, b, err := d.web.get("/")
 		row := overviewRow(b, "devices", m.winID)
-		return regexp.MustCompile(`(?s)<div class="stl"><span class="f">m4d</span> <span class="st-ok">已同步</span>\s*<span class="muted num"><time datetime="[^"]+">`).MatchString(row), fmt.Errorf("row %q %v", firstLine(row), err)
+		return regexp.MustCompile(`(?s)<div class="stl"><span class="f">m4d</span> <span class="st-ok">` + regexp.QuoteMeta(ui("st.idle")) + `</span>\s*<span class="muted num"><time datetime="[^"]+">`).MatchString(row), fmt.Errorf("row %q %v", firstLine(row), err)
 	}); err != nil {
 		return err
 	}

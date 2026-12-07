@@ -221,7 +221,7 @@ func (m *m4) lockedFile() error {
 		return err
 	}
 	page, _ := d.web.folderPage(m.ids["m6a"], "")
-	if !strings.Contains(page, "locked.txt") || !strings.Contains(page, "提醒") {
+	if !strings.Contains(page, "locked.txt") || !strings.Contains(page, `class="cnt warn"`) {
 		return fmt.Errorf("the folder page lacks the in_use notice")
 	}
 	if got := readOr(filepath.Join(w, "locked.txt")); got != "version 1" {

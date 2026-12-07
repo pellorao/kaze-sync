@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"kaze-sync/internal/server"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -157,6 +158,9 @@ func (w *webClient) restoreDir(folder, dir, at string) (string, error) {
 }
 
 // overviewRow finds a row by its device or folder link without depending on cell layout.
+// ui is the base-language text of an interface key (the pages are read in the base language, see do).
+func ui(key string) string { return server.UIText("zh-CN", key) }
+
 func overviewRow(page, kind, id string) string {
 	link := regexp.MustCompile(`<a\b[^>]*\shref="/` + regexp.QuoteMeta(kind) + `/` + regexp.QuoteMeta(id) + `"[^>]*>`)
 	for _, row := range regexp.MustCompile(`(?s)<tr\b[^>]*>.*?</tr>`).FindAllString(page, -1) {
