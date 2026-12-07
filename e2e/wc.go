@@ -617,7 +617,7 @@ func (g *wcGroup) offlineUnrelated() error {
 	g.clicks++
 	if _, err := until("the stale decision to be refused", wcSync, func() (bool, error) {
 		p, _, err := g.held(g.b, id)
-		return strings.Contains(p, "本机又改过"), err
+		return strings.Contains(p, ui("held.note.local")), err
 	}); err != nil {
 		return err
 	}

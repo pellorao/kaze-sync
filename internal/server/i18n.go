@@ -122,6 +122,9 @@ type translator struct {
 	d    map[string]string
 }
 
+// UIText is the text of an interface key in a language, for tests of other packages that read the pages.
+func UIText(code, key string) string { return trFor(code).lookup(key, 0) }
+
 func trFor(code string) translator {
 	if !isLang(code) {
 		code = defaultLang

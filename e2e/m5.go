@@ -33,7 +33,7 @@ func (m *m4) bothCurrent() (time.Duration, error) {
 		_, b, err := m.d.web.get("/")
 		for _, id := range []string{m.linID, m.winID} {
 			row := overviewRow(b, "devices", id)
-			if !strings.Contains(row, "最新") {
+			if !strings.Contains(row, ui("cfg.latest")) {
 				return false, fmt.Errorf("device %s: %q %v", id, firstLine(row), err)
 			}
 		}

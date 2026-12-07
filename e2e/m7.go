@@ -699,7 +699,7 @@ func (d *driver) upgradePhase() {
 		if err != nil {
 			return err
 		}
-		if !strings.Contains(page, "1 (过旧, 请升级客户端)") {
+		if !strings.Contains(page, `<span class="st-err">`+ui("st.tooOld")+`</span>`) {
 			return fmt.Errorf("the overview does not mark the old client:\n%s", page)
 		}
 		time.Sleep(5 * time.Second) // past the debounce of the new file, so the refused upload has been tried
@@ -717,7 +717,7 @@ func (d *driver) upgradePhase() {
 		if err := d.waitFile(fid, "", "after.txt", "17 B", 90*time.Second); err != nil {
 			return err
 		}
-		if _, page, err := d.web.get("/"); err != nil || strings.Contains(page, "过旧") {
+		if _, page, err := d.web.get("/"); err != nil || strings.Contains(page, ui("st.tooOld")) {
 			return fmt.Errorf("the overview still marks the replaced client (%v)", err)
 		}
 		// A second client of the new version receives everything the old pair uploaded.
