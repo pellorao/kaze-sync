@@ -303,7 +303,7 @@
  "js.menu.revoke": "撤銷裝置…",
  "js.menu.actions": "操作",
  "dlg.lock.device": "獨佔的裝置",
- "dlg.lock.none": "沒有對應這個資料夾的裝置",
+ "dlg.lock.none": "還沒有裝置對應這個資料夾, 所以不能選擇獨占.",
  "dev.locks": "獨佔 {n} 處",
  "js.restoreLocked": "範圍內有 {device} 獨佔的目錄; 還原照常進行並同步到所有裝置, 之後修改該範圍的其他裝置, 在整個範圍的同步會被凍結",
  "js.restoreOwner": "{device} 剛在該範圍內寫入過; 還原照常進行並同步到所有裝置, 在時間窗內修改該範圍的裝置, 在整個範圍的同步會被凍結",

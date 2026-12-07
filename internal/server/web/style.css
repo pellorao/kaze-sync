@@ -64,7 +64,7 @@ svg.i.lg { width: 20px; height: 20px; }
 main { max-width: 1200px; margin: 0 auto; padding: 20px 16px 48px; }
 .head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
 .head h1 { font-size: var(--fs-lg); line-height: 1.3; margin: 0; font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; font-size: var(--fs-lg); font-weight: 600; margin: 0; }
+.crumbs { display: flex; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; gap: 2px; font-size: var(--fs-lg); font-weight: 600; margin: 0; }
 .crumbs a { color: var(--muted); font-weight: 500; display: inline-flex; align-items: center; min-height: 24px; min-width: 24px; }
 .crumbs a:hover { color: var(--fg); text-decoration: none; }
 .crumbs .sep { color: var(--faint); margin: 0 4px; font-weight: 400; }
@@ -193,7 +193,7 @@ td.act { width: 44px; padding: 0 6px; text-align: right; }
 .notif-h h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
 .notif-b { overflow-y: auto; padding: 4px 0; }
 .grp-h { display: flex; align-items: center; gap: 8px; padding: 10px 16px 4px; font-size: var(--fs-sm); color: var(--muted); font-weight: 600; text-transform: none; }
-.grp-h a { color: var(--fg); }
+.grp-h a { color: var(--fg); overflow-wrap: anywhere; min-width: 0; }
 .nitem { display: grid; grid-template-columns: 20px 1fr; gap: 2px 10px; padding: 8px 16px; }
 .nitem:hover { background: var(--hover); }
 .nitem .ic { grid-row: span 4; padding-top: 1px; }
@@ -229,7 +229,8 @@ dialog.dlg.restore { width: 1000px; }
 .dlg-b { padding: 16px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; } /* the one column may shrink below its content: a wide table scrolls in its own box instead of widening the dialog */
 .dlg-f { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); position: sticky; bottom: 0; background: var(--raised); } /* a tall dialog scrolls under its buttons, they stay in view */
 .dlg-f .sp { flex: 1; }
-.field { display: grid; gap: 6px; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.field select, .dlg-b select { max-width: 100%; min-width: 0; } /* a long folder name in an option does not widen the dialog */
 .field > label, .field > .lbl { font-size: var(--fs-sm); font-weight: 500; }
 .field .help { font-size: var(--fs-sm); color: var(--muted); }
 .field .err-msg { font-size: var(--fs-sm); color: #f0a0a6; }
@@ -485,6 +486,8 @@ table.vers td.num, table.vers th .tzn { white-space: nowrap; }
   table.vers .sm-meta { display: block; padding-left: 0; overflow-wrap: anywhere; white-space: normal; }
 }
 /* links of the notice list, device names and group heads are targets of their own */
+a.dn, .stl .f { overflow-wrap: anywhere; } /* a long device or folder name wraps inside its cell */
+.tag.dev { white-space: normal; overflow-wrap: anywhere; height: auto; min-height: 24px; padding-top: 2px; padding-bottom: 2px; line-height: 1.3; }
 td > a.dn { display: inline-flex; align-items: center; min-height: 24px; min-width: 24px; }
 .nitem a { display: inline-block; min-height: 24px; line-height: 24px; }
 .grp-h a { display: inline-block; min-height: 24px; line-height: 24px; }

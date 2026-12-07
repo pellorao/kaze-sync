@@ -195,7 +195,8 @@
     $$('[data-opt="inherit"]', d).forEach((x) => { x.hidden = !p; });
     $$('[data-opt="free"]', d).forEach((x) => { x.hidden = !!isFile; });
     $("[data-wc-root]", d).hidden = !!p;
-    const sel = r.wcMode || (p ? "inherit" : "single");
+    let sel = r.wcMode || (p ? "inherit" : "single");
+    if ([...f.elements.mode].some((x) => x.value === sel && x.disabled)) sel = p ? "inherit" : "single"; // exclusive with no device to name
     [...f.elements.mode].forEach((x) => { x.checked = x.value === sel; });
     const dev = f.elements.device;
     if (r.wcDev && r.wcDev !== "0" && [...dev.options].some((o) => o.value === r.wcDev)) dev.value = r.wcDev;
