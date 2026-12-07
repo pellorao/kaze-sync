@@ -47,3 +47,21 @@ func TestJunctionReplacingDirectoryDeletesNothing(t *testing.T) {
 		}
 	}
 }
+
+// A held change whose path was skipped by the scan (it is a junction now) stays held: the file is not gone.
+func TestCleanHeldKeepsSkippedPath(t *testing.T) {
+	t.Parallel()
+	a, _ := singlePair(t)
+	row := heldRow{Path: "d/p", Scope: "d:", Reason: "type", Kind: "add", Hash: make([]byte, 32), Size: 1, MtimeNs: 1, At: 1}
+	if err := a.f.DB.putHeld([]heldRow{row}); err != nil {
+		t.Fatal(err)
+	}
+	a.f.cleanHeld(nil, nil, nil, map[string]bool{"d/p": true})
+	if rows, _ := a.f.DB.held(); len(rows) != 1 {
+		t.Fatalf("a skipped path lost its held row: %d rows", len(rows))
+	}
+	a.f.cleanHeld(nil, nil, nil, nil)
+	if rows, _ := a.f.DB.held(); len(rows) != 0 {
+		t.Fatalf("a vanished path kept its held row: %d rows", len(rows))
+	}
+}

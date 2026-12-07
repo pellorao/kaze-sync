@@ -443,6 +443,9 @@ func (in *Installer) initState(db *sql.DB, root string, o InstallOptions) (liste
 	if o.SAN != "" && !useCA {                                       // refused before anything is stored
 		return "", "", errors.New("--san needs --ca")
 	}
+	if err := checkSAN(o.SAN); err != nil { // likewise refused before anything is stored
+		return "", "", err
+	}
 	if err := SetMeta(db, "listen", listen); err != nil {
 		return "", "", err
 	}

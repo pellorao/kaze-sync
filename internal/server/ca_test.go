@@ -452,3 +452,20 @@ func TestEnsureCARecoversFromKeyWithoutCert(t *testing.T) {
 		t.Fatalf("no usable CA after recovery: %v", err)
 	}
 }
+
+// An install refused for a bad --san name stores nothing, not even the new listen address.
+func TestInstallBadSANStoresNothing(t *testing.T) {
+	t.Parallel()
+	f := newFakeSystem(t)
+	if err := f.install(InstallOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.install(InstallOptions{CA: true, SAN: "my host", Listen: ":23456"}); err == nil {
+		t.Fatal("an invalid --san name was accepted")
+	}
+	db, _ := OpenDB(filepath.Join(f.data, "var", "meta.db"), false)
+	defer db.Close()
+	if MetaString(db, "listen") == ":23456" {
+		t.Fatal("a refused install stored the new listen address")
+	}
+}
