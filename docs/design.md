@@ -1236,10 +1236,10 @@ kaze-syncc enroll https://sync.example.org:41873 K7QF-M2XD-9PLA --fingerprint sh
 
 服务端: 日常用服务端安装程序 (9.5); 它等价于用新二进制再执行一次 `kaze-syncd install` (不带 `--data` 时沿用已装设置, 9.1; 带 `--data <同一目录>` 是手动做法). OpenWrt 本身的 sysupgrade 见 9.1. 客户端: 替换二进制后重启 agent. 两端的 SQLite 按 `schema_version` 顺序迁移 (服务端在启动和 `install` 时自动执行, 迁移前先备份, 见本节末尾的 "库表迁移"). 协议不兼容时使用新的 `/api/vN/` 前缀; 约定先升级服务端再升级客户端, 不维护兼容矩阵. 协议版本过旧的客户端收到明确错误, 总览和设备页显示客户端发布版本及过旧提示, 机制如下 (不增加端点, 不增加表, 空闲时没有任何额外开销):
 
-- 客户端协议版本是整数常量 `proto.AgentVersion`, 设备 API 每次发生改动 (新增或改变端点, 字段语义) 时加一; 服务端另有常量 `proto.MinAgentVersion`, 只在旧客户端无法再正常工作的改动中提高, 其余时候低于 `AgentVersion`. 当前 `AgentVersion` 和 `MinAgentVersion` 都是 6 (见 `internal/proto`); 符号链接 (6.7) 曾使其成为 5: 提交和变更条目多了 `link` 字段, 旧客户端会把链接当作普通文件内容下载, 所以 `MinAgentVersion` 同时升到 5, 旧客户端被服务端拒绝并提示升级 (版本 4 的说明: 版本 3 起长轮询返回增加 `epoch`, 提交按块数分批; 版本 4 起 `/blocks/get` 一次可带多个文件的块, 上限改为 2 万个哈希和 64 MiB 响应: 旧服务端会以 "too many blocks" 拒绝新客户端的成批请求, 所以先升级服务端), 版本 5 曾追加大文件改动 (2.4 节) 的 `POST /stage` 和提交操作的 `stage` 字段. 此前 `MinAgentVersion` 是 2: 版本 1 是 M4 之前 (没有 `GET /changes`, 不会下载) 的客户端. 写入控制 (2.8.10) 使 `AgentVersion` 和 `MinAgentVersion` 都成为 6: 旧客户端不带 `since`, 不会冻结和上报待处理, 放行就会绕过写入控制.
+- 客户端协议版本是整数常量 `proto.AgentVersion`, 设备 API 每次发生改动 (新增或改变端点, 字段语义) 时加一 (只追加旧端点上的可选字段不算); 服务端另有常量 `proto.MinAgentVersion`, 只在旧客户端无法再正常工作的改动中提高, 其余时候低于 `AgentVersion`. 当前 `AgentVersion` 和 `MinAgentVersion` 都是 6 (见 `internal/proto`); 符号链接 (6.7) 曾使其成为 5: 提交和变更条目多了 `link` 字段, 旧客户端会把链接当作普通文件内容下载, 所以 `MinAgentVersion` 同时升到 5, 旧客户端被服务端拒绝并提示升级 (版本 4 的说明: 版本 3 起长轮询返回增加 `epoch`, 提交按块数分批; 版本 4 起 `/blocks/get` 一次可带多个文件的块, 上限改为 2 万个哈希和 64 MiB 响应: 旧服务端会以 "too many blocks" 拒绝新客户端的成批请求, 所以先升级服务端), 版本 5 曾追加大文件改动 (2.4 节) 的 `POST /stage` 和提交操作的 `stage` 字段. 此前 `MinAgentVersion` 是 2: 版本 1 是 M4 之前 (没有 `GET /changes`, 不会下载) 的客户端. 写入控制 (2.8.10) 使 `AgentVersion` 和 `MinAgentVersion` 都成为 6: 旧客户端不带 `since`, 不会冻结和上报待处理, 放行就会绕过写入控制.
 - 客户端在每个请求的 `Kaze-Agent-Version` 头里带 `AgentVersion` (长轮询请求体里仍有 `agent_version`, 与发布版本分开). 服务端在已认证的设备路由和 `enroll` 上先比较: 低于 `MinAgentVersion` 的请求立即得到 HTTP 426 和一行说明 "client version N is too old, the server needs M or newer: upgrade kaze-syncc", 其余处理都不执行. 没有这个头的请求来自这个头出现之前的客户端, 按版本 1 处理, 所以最早的客户端也会被同样拒绝, 并在自己的日志里读到这行说明 (它们把非 200 的响应体写进 "poll failed" 日志).
 - 新客户端把 426 变成 `UpgradeError`: 长轮询日志记一条错误级别的 "client too old, sync is stopped until kaze-syncc is upgraded" 并按现有的退避 (1 秒起, 最长 1 分钟) 重试, 各文件夹的提交与下载错误里也是同一句话, 即客户端自己的状态. 被拒绝的客户端无法上报状态 (服务端不处理它的任何请求), 所以总览页由服务端在拒绝时记在内存里: 该设备的版本列保留最后上报的发布版本 (没有则为 `-`), 另加红色 "过旧" 提示, 设备页相同; 客户端升级后的第一次长轮询覆盖这条记录. 服务端重启后在客户端下一次请求前不显示, 与客户端上报的状态一致 (4.3).
-- 客户端发布版本的单一来源是 `internal/version.Version` (Semantic Versioning, `x.y.z`), 每次长轮询请求带可选字符串 `client_version`. 服务端随最近上报的状态保存在内存中, 不新增表或写盘; 总览设备表和设备页显示此值, 未上报或服务端重启后尚未重连时显示 `-`, 设备离线时保留最后上报值. 页面及提示框不显示整数协议版本, 协议诊断仍在 HTTP 426 和日志中. 此字段不影响同步语义, 沿用协议 6 可追加字段的约定, `AgentVersion` 和 `MinAgentVersion` 均保持 6; 升级顺序仍为服务端先于客户端.
+- 客户端发布版本的单一来源是 `internal/version.Version` (Semantic Versioning, `x.y.z`), 每次长轮询请求带可选字符串 `client_version`. 服务端随最近上报的状态保存在内存中, 不新增表或写盘; 总览设备表和设备页显示此值, 未上报或服务端重启后尚未重连时显示 `-`, 设备离线时保留最后上报值. 页面及提示框不显示整数协议版本, 协议诊断仍在 HTTP 426 和日志中. 此字段不影响同步语义, 新增可选字段旧客户端会忽略, 所以不升 `AgentVersion` (只在新增或改变端点, 或字段语义改变时才升), `AgentVersion` 和 `MinAgentVersion` 均保持 6; 升级顺序仍为服务端先于客户端.
 - 客户端本地库 (`folder-*.db`, 5.1) 的回滚 (2026-11-05 事故): 客户端二进制回到加过本地库列的版本之前时, 必须在换二进制之前备份各 `folder-*.db` (停 agent 后复制, 含 `-wal`), 回滚时一起还原; 只换二进制会让旧客户端面对新结构的库. 新客户端有版本检查 (5.1) 会明确停止并报错, 但更旧的二进制没有. 同理, 回滚服务端库时不需要还原客户端库 (客户端按 5.5 对账).
 - 比服务端新的客户端不被这个检查拒绝 (升级顺序是先服务端, 不保证兼容). 客户端安装程序和 `kaze-syncc upgrade` 另做一次升级前的兼容检查, 按协议版本而不是发布版本的先后 (9.5): 只升客户端不升服务端, 只要新客户端的 `AgentVersion` 不高于服务端的, 就不被拦.
 
@@ -1342,7 +1342,7 @@ Go 1.27.4 或更高 (以 `go.mod` 的 `go` 行为准, 升级它时同步改这�
 - 测试虚拟机与正式环境的差别: 虚拟机为 512 MB 内存, 不用交换空间 (与 512 MB VPS 同档, 用于测内存), 由官方 25.12.6 x86-64 ext4 镜像在宿主上用 `debugfs` 写入首次启动配置; 因 OpenWrt 的 open-vm-tools 不支持 VIX 的 `getGuestIPAddress`, 使用 e2e 配置中的固定 IP (`ip`) 而不是向 VMware 询问地址; 数据盘 (`/dev/sdb`) 由 `/etc/rc.local` 挂载, 没有安装 block-mount.
 - 端到端: 专用测试环境 (OpenWrt 服务端虚拟机, WSL 中的 Linux 客户端, 宿主上的 Windows 客户端) 中由自动驱动程序运行, 见 `docs/plan.md`.
 
-## 12. 可先行实现的模块
+## 12. 已完成的独立模块
 
 这些模块已完成, 接口不变.
 

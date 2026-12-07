@@ -6,7 +6,7 @@
 
 | 里程碑 | 内容 | 产品代码 (行) | 结束后可用于 |
 |---|---|---|---|
-| M1 | 可先行模块 (设计 12 节), 已完成 | 约 700 | 后续里程碑的基础 |
+| M1 | 可先行模块 (设计 12 节), 已完成 | 约 800 | 后续里程碑的基础 |
 | M2 | 服务端核心与 OpenWrt 安装, 注册, Web UI 骨架, 分块单向上传客户端 | 约 2160 | Linux 上的带版本备份, 可在 Web UI 中浏览和恢复 |
 | M3 | OpenWrt 测试虚拟机与端到端驱动 | 约 30 (驱动约 600) | 在真实部署上自动验证 |
 | M4 | 多客户端双向同步, 冲突, 状态与通知 | 约 1090 | 在 Linux 之间替代 Nextcloud |
@@ -16,21 +16,23 @@
 | M8 | 普通 Linux 服务端安装 (systemd, OpenRC) | 约 80 | 服务端部署到 VPS |
 | M9 | 写入控制 (不限, 单端, 独占) 与待处理改动, 取代只读独占和冲突副本 | 约 735 (另删除约 480) | 发布第一个版本 (设计 2.8.13) |
 | M10 | 出错推送由 ntfy 改为只由服务端发的 Web Push (设计 4.3) | 约 +80 净增 (Go 约 +300, 删 ntfy 后) | 手机上收到推送 |
-| 合计 | | 约 5355 | |
+| 合计 | | 约 5455 | |
 
 依赖关系: M1 已完成, 接口不变. M8 只依赖 M7 (2026-11-04 增加). M9 (2026-11-07 加入) 在 M1 到 M8 之后, 第一个版本等它完成并 dogfood 一周后才发布 (设计 2.8.0 的 D5). M2 起需要设计定稿. M3 的虚拟机由另一项工作构建 (结果另行报告), 端到端场景须在 M4 前就绪. M5 与 M6 互不依赖, 可对调. M10 (2026-11-18 加入) 在 v0.3.5 之后, 以 v0.4.0 发布.
 
-## M1: 可先行模块 (约 700 行)
+## M1: 可先行模块 (约 800 行)
 
-内容: 排除匹配器 (约 250), 块存储与哈希 (约 120, 已完成), 原子落地 (约 100), `FS` 接口与真实实现 (约 80), 目录监视 (约 170), 路径规则 (约 80).
+内容: 排除匹配器 (约 250), 块存储与哈希 (约 120), 原子落地 (约 100), `FS` 接口与真实实现 (约 80), 目录监视 (约 170), 路径规则 (约 80).
 
 验收标准: 设计 12.1 到 12.6 各节的测试全部通过; NTFS 相关测试按下文 "Windows 单元测试" 的方式运行.
 
 ## M2: 服务端核心与分块单向上传 (约 2160 行)
 
+说明: 本节中所有冲突副本的要求 (标记, 持久化, 通知) 均已被 M9 取代, 现行行为见设计 2.8.
+
 内容:
 
-- 服务端 (约 1400): `run`, `install` (OpenWrt: 数据目录检查, 复制二进制, 用户创建, procd 脚本, `sysupgrade.conf`, `--wan` 防火墙规则, 数据库初始化与迁移, 随机端口, 自签名证书与指纹, `--cert`/`--key`), `admin-password` (生成, 替换, 重启服务); 表结构与提交事务 (base 检查, 旧内容移入 `versions`, 缺块返回 `need`, 冲突副本标记); 设备 API 的 `enroll`, `poll` (本阶段只下发配置), `commit`, `blocks`; 映射的保存时校验; 会话, CSRF, 安全响应头, 按 IP 锁定; Web UI 的登录, 总览 (设备表, 文件夹表, 添加设备, 新建文件夹, 版本保留天数), 设备页 (映射增删改), 文件夹页 (只读浏览, 版本列表与单版本恢复).
+- 服务端 (约 1400): `run`, `install` (OpenWrt: 数据目录检查, 复制二进制, 用户创建, procd 脚本, `sysupgrade.conf`, `--wan` 防火墙规则, 数据库初始化与迁移, 随机端口, 自签名证书与指纹, `--cert`/`--key`), `admin-password` (生成, 替换, 重启服务); 表结构与提交事务 (base 检查, 旧内容移入 `versions`, 缺块返回 `need`, 冲突副本标记; 冲突副本相关要求均已被 M9 取代); 设备 API 的 `enroll`, `poll` (本阶段只下发配置), `commit`, `blocks`; 映射的保存时校验; 会话, CSRF, 安全响应头, 按 IP 锁定; Web UI 的登录, 总览 (设备表, 文件夹表, 添加设备, 新建文件夹, 版本保留天数), 设备页 (映射增删改), 文件夹页 (只读浏览, 版本列表与单版本恢复).
 - 客户端 (约 760): `enroll` (Linux 用户 unit 与 Windows Run 键), `device.json` 与配置缓存, 多个映射的处理 (标记文件, 非空目录接管), 本地状态库, 全量扫描 (稳定期, SQLite 规则, 内置排除), 分块哈希, 缺块上传与提交.
 
 验收标准:
@@ -96,6 +98,8 @@ M3 内的产品代码 (约 30): 健康检查端点 `/healthz`, `--no-autostart`.
 - M2 的单向上传场景在环境中自动通过.
 
 ## M4: 多客户端双向同步与通知 (约 1090 行)
+
+说明: 本节中所有冲突副本的要求 (标记, 持久化, 通知) 均已被 M9 取代, 现行行为见设计 2.8.
 
 内容:
 
@@ -192,12 +196,12 @@ M3 内的产品代码 (约 30): 健康检查端点 `/healthz`, `--no-autostart`.
 
 - 仓库布局: `cmd/kaze-syncd`, `cmd/kaze-syncc`, `internal/server` (含 `web/` 模板与静态文件), `internal/client` (引擎内核, 扫描, 拉取, agent 循环, `fs`, `place`, `watch`), `internal/ignore`, `internal/blobstore`, `internal/proto` (协议类型, 块大小, 路径规则), `e2e/` (含 `e2e/vm/`). 不预设其他层次.
 - Linux 单元测试: WSL 中 `go test ./...` (差分测试需要 `git`). 开发中按改动范围跑相关的包或用例 (`go test ./internal/server/...`, `-run`); 改了客户端, 协议或共用包时才在交付前再跑一次全量 (客户端的端到端测试最耗时).
-- 全量测试的资源量 (2026-11-07 在 WSL 实测, `TMPDIR=/tmp` 即 tmpfs): `go test ./... -count=1` 对块设备共写约 34 MB (`internal/client` 约 29 MB, `internal/server` 约 2 MB, 其余各包不足 1 MB), 另有约 7 MB 换出到 swap; `t.TempDir` 在 tmpfs 上, 峰值约 0.35 GB. 内存: 修复前 `internal/client` 的 `TestCrashAtEveryCall` (默认 5 个脚本) 单进程 RSS 峰值约 10.3 GB, `TestSimulation` (1000 seed) 约 4.5 GB, 原因是 `testing` 把已执行的 `t.Cleanup` 闭包留在子测试的清理列表里, 闭包经服务端时钟 (`sim.srvNow`) 钉住整个模拟, 并行子测试结束后模拟 (含每次重新解析的 HTML 模板和内存文件系统) 一直不释放; 现在清理闭包用 `cleanupOnce` 注册 (执行后放手), 两者峰值分别约 0.40 GB 和 0.37 GB, 耗时不变 (约 1 分 50 秒和 1 分 6 秒, 32 线程). 新测试里注册会捕获模拟或环境的清理时用 `cleanupOnce`, 不直接用 `t.Cleanup`. `TMPDIR` 不放在 `/home` 下 (`TestInstallOnOtherLinux` 需要 ProtectHome 生效, 且会把 tmpfs 上的写入变成真实写盘).
+- 全量测试的资源量 (2026-11-07 在 WSL 实测, `TMPDIR=/tmp` 即 tmpfs): `go test ./... -count=1` 对块设备共写约 34 MB (`internal/client` 约 29 MB, `internal/server` 约 2 MB, 其余各包不足 1 MB), 另有约 7 MB 换出到 swap; `t.TempDir` 在 tmpfs 上, 峰值约 0.35 GB. 内存: 修复前 `internal/client` 的 `TestCrashAtEveryCall` (当时的全规模设置) 单进程 RSS 峰值约 10.3 GB, `TestSimulation` (1000 seed) 约 4.5 GB, 原因是 `testing` 把已执行的 `t.Cleanup` 闭包留在子测试的清理列表里, 闭包经服务端时钟 (`sim.srvNow`) 钉住整个模拟, 并行子测试结束后模拟 (含每次重新解析的 HTML 模板和内存文件系统) 一直不释放; 现在清理闭包用 `cleanupOnce` 注册 (执行后放手), 两者峰值分别约 0.40 GB 和 0.37 GB, 耗时不变 (约 1 分 50 秒和 1 分 6 秒, 32 线程). 新测试里注册会捕获模拟或环境的清理时用 `cleanupOnce`, 不直接用 `t.Cleanup`. `TMPDIR` 不放在 `/home` 下 (`TestInstallOnOtherLinux` 需要 ProtectHome 生效, 且会把 tmpfs 上的写入变成真实写盘).
 - Windows 单元测试: 在 WSL 中 `GOOS=windows go test -c -o <Windows 磁盘上的目录>/x.test.exe ./internal/...`, 再经互操作运行, 使其临时目录位于 NTFS. 可执行文件不受 PowerShell 执行策略限制.
 - 服务端二进制: `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ./cmd/kaze-syncd`.
-- 端到端: `go run ./e2e -config <path>`, 每个里程碑结束时运行全部已有场景.
+- 端到端: `go run ./e2e -config <path>`.
 - 默认 `go test` 里仿真与崩溃点扫描是缩小规模 (16 个种子 x 60 步, 崩溃点 1 个脚本 x 8 步); 设计要求的全规模 (1000 种子, 数百步) 用深度运行: `SIM_SEEDS=1000 SIM_STEPS=300 SIM_SCRIPTS=5 SIM_CRASH_STEPS=70 go test ./internal/client -count=1` (约 2800 CPU 秒, 不与其他测试同时跑), 每个里程碑结束, 发版前和每周测试清理时各跑一次. 上一条的内存与耗时数字是缩小规模之前的实测.
 - 单端范围的有界穷举 `TestModelCheckSingleWriter` (`internal/client/sim_mc_test.go`, 2 台设备 x 1 个单端范围, 每个脚本的每个 HTTP 请求前后各崩溃一次) 默认每台 1 步 (54 个脚本, 不到 1 秒); 深度运行 `MC_STEPS=2` (1834 个脚本) 与 `MC_STEPS=3` (约 15.5 万个脚本, 单进程会超过 go test 默认的 10 分钟超时, 要加 `-timeout` 或用 `MC_SHARD=i/n` 分到 n 个进程并行; 进程内固定 4 个 worker, 更多只会争 SQLite 的锁), 在上一条的同样时机跑. 每台 4 步约 1500 万个脚本, 在真实代码上跑不完.
-- 每个里程碑结束时: 全量单元与模拟测试全绿, 端到端场景通过, 提交一次 (里程碑内的分步先跑相关测试, 不单独提交).
+- 每个里程碑结束时: 全量单元与模拟测试全绿, 端到端场景通过, 提交一次 (里程碑内的分步可小步提交, 提交前先跑相关测试; 全量测试与端到端留到里程碑完成时).
 
 计划层面没有待决问题 (原 E1 随虚拟机改由另一项工作构建而取消, E2 原为 systemd 相关问题, 已由 M8 的设计取代).

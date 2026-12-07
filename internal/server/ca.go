@@ -366,13 +366,21 @@ func CheckServerCert(data string, now time.Time) error {
 	return nil
 }
 
+// checkSAN refuses a --san list holding a name that is neither a host name nor an IP address.
+func checkSAN(extraSAN string) error {
+	for _, s := range strings.Split(extraSAN, ",") {
+		if s = strings.TrimSpace(s); s != "" && !ValidSAN(s) {
+			return fmt.Errorf("--san: %q is not a host name or an IP address", s)
+		}
+	}
+	return nil
+}
+
 // SetupCA turns on CA mode for the installation in data: it stores the mode and the extra names, creates the
 // CA and the server certificate, and returns the chain the service will serve.
 func SetupCA(db *sql.DB, data string, extraSAN string) (*tls.Certificate, error) {
-	for _, s := range strings.Split(extraSAN, ",") {
-		if s = strings.TrimSpace(s); s != "" && !ValidSAN(s) {
-			return nil, fmt.Errorf("--san: %q is not a host name or an IP address", s)
-		}
+	if err := checkSAN(extraSAN); err != nil {
+		return nil, err
 	}
 	if err := EnsureCA(filepath.Join(data, CADir)); err != nil {
 		return nil, err
