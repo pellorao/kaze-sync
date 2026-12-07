@@ -303,7 +303,7 @@
  "js.menu.revoke": "吊销设备…",
  "js.menu.actions": "操作",
  "dlg.lock.device": "独占的设备",
- "dlg.lock.none": "没有映射这个文件夹的设备",
+ "dlg.lock.none": "还没有设备映射这个文件夹, 所以不能选择独占.",
  "dev.locks": "独占 {n} 处",
  "js.restoreLocked": "范围内有 {device} 独占的目录; 恢复照常进行并同步到所有设备, 之后修改该范围的其他设备, 在整个范围的同步会被冻结",
  "js.restoreOwner": "{device} 刚在该范围内写入过; 恢复照常进行并同步到所有设备, 在时间窗内修改该范围的设备, 在整个范围的同步会被冻结",

@@ -103,7 +103,7 @@
 <label class="radio" data-opt="inherit"><input type="radio" name="mode" value="inherit"> <span data-fill="inherit">{{t "dlg.wc.inherit"}}</span></label>
 <label class="radio" data-opt="free"><input type="radio" name="mode" value="free"> {{t "dlg.wc.free"}}</label><span class="help" data-opt="free">{{t "dlg.wc.free.help"}}</span>
 <label class="radio" data-opt="single"><input type="radio" name="mode" value="single"> {{t "dlg.wc.single"}}</label><span class="help">{{t "dlg.wc.single.help"}}</span>
-<label class="radio" data-opt="exclusive"><input type="radio" name="mode" value="exclusive"> {{t "dlg.wc.exclusive"}}</label><span class="help">{{t "dlg.wc.exclusive.help"}}</span>
+<label class="radio" data-opt="exclusive"><input type="radio" name="mode" value="exclusive"{{if not .Devs}} disabled{{end}}> {{t "dlg.wc.exclusive"}}</label><span class="help">{{t "dlg.wc.exclusive.help"}}</span>
 <div class="wc-dev"><label for="wc-dev">{{t "dlg.lock.device"}}</label><select id="wc-dev" name="device"{{if not .Devs}} disabled{{end}}>{{range .Devs}}<option value="{{.ID}}">{{.Name}}{{if .Online}} · {{t "st.online"}}{{end}}</option>{{end}}</select>
 {{if not .Devs}}<span class="help">{{t "dlg.lock.none"}}</span>{{end}}</div>
 </div>

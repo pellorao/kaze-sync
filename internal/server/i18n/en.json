@@ -329,7 +329,7 @@
  "js.menu.revoke": "Revoke device…",
  "js.menu.actions": "Actions",
  "dlg.lock.device": "Device",
- "dlg.lock.none": "No device maps this folder",
+ "dlg.lock.none": "No device maps this folder yet, so Exclusive is not available.",
  "dev.locks": "Exclusive on {n} paths",
  "dev.locks.1": "Exclusive on {n} path",
  "js.restoreLocked": "This range contains a directory exclusive to {device}; the restore applies there too and syncs to every device, and any other device that changes the range afterwards is frozen",

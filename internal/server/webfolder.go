@@ -262,6 +262,11 @@ func (s *Server) folderPage(w http.ResponseWriter, r *http.Request, ds *dialogSt
 		s.wcOpen(data, f.ID, wcRules, strings.Trim(wp[0], "/"))
 	} else if ds != nil && ds.dialog == "dlg-wc" {
 		s.wcOpen(data, f.ID, wcRules, strings.Trim(r.PostForm.Get("path"), "/"))
+		w := data["WCOpen"].(wcInfo) // a refused save reopens on what the user chose, not on the stored setting
+		w.Mode = r.PostForm.Get("mode")
+		w.Explicit = w.Mode != "" && w.Mode != "inherit"
+		w.DevID, _ = strconv.ParseInt(r.PostForm.Get("device"), 10, 64)
+		data["WCOpen"] = w
 	}
 	if hd, err := strconv.ParseInt(r.FormValue("held"), 10, 64); err == nil && ds == nil {
 		if data["HeldView"], err = s.heldView(f.ID, hd); err != nil {
