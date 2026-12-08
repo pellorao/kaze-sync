@@ -156,9 +156,6 @@ func (e *schemaError) Error() string {
 }
 
 func newServer(db *sql.DB, varDir string, blobs *blobstore.Store, now func() time.Time) *Server {
-	if now == nil {
-		now = time.Now
-	}
 	vapid, err := vapidKey(db)
 	if err != nil {
 		slog.Error("push is off: no VAPID key", "err", err)

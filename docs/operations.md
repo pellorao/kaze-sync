@@ -36,10 +36,10 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags -H=windowsgui -o kaze-
 ```
 
 - `install` 创建系统用户 `kaze-sync` (`useradd`, Alpine 用 busybox `adduser`), 写入并启用服务 (systemd: `/etc/systemd/system/kaze-sync.service`; OpenRC: `/etc/init.d/kaze-sync`, runlevel `default`) 并启动. 不配置防火墙, 也没有 `--wan`: 在云厂商的安全组或本机防火墙 (如 `ufw allow <端口>/tcp`, `firewall-cmd --add-port=<端口>/tcp --permanent`) 中放行 `install` 打印的 TCP 端口.
-- 启停与状态: systemd 用 `systemctl start|stop|restart|status kaze-sync`, OpenRC 用 `rc-service kaze-sync start|stop|restart|status`. 进程退出后 5 秒自动重启 (OpenRC 的 `supervise-daemon` 在 30 分钟内连续重启 5 次后放弃, systemd 不限次数); 开机自动启动.
+- 启停与状态: systemd 用 `systemctl start|stop|restart|status kaze-sync`, OpenRC 用 `rc-service kaze-sync start|stop|restart|status`. 进程异常退出后 5 秒自动重启 (systemd 是 `Restart=on-failure`, 正常退出不重启; OpenRC 的 `supervise-daemon` 在 30 分钟内连续重启 5 次后放弃, systemd 不限次数); 开机自动启动.
 - 日志: systemd 用 `journalctl -u kaze-sync`, OpenRC 经 `logger` 进 syslog (Alpine 在 `/var/log/messages`, 标签 `kaze-sync`). 下文 `logread` 的位置都按此替换.
 - 数据目录所在的盘 (若是单独的挂载点) 未挂载时服务启动失败而不是新建空库, 与 OpenWrt 相同.
-- systemd 单元带加固选项 (2026-11-04 在 Ubuntu 24.04 上实测, `systemd-analyze security kaze-sync` 的暴露分从 9.2 降到 1.3): 服务只能写 `<数据目录>/var` (`ProtectSystem=strict` 加 `ReadWritePaths=<数据目录>/var`), 看不到 `/home`, `/root`, `/run/user` (`ProtectHome=yes`), 独占 `/tmp` 和 `/dev`, 不能提权, 不能改内核参数, 时钟和主机名, 只能建 TCP/IP 与本地套接字, 没有任何 capability, 系统调用限于 `@system-service` 并去掉 `@privileged`, `@resources`. 服务本来就只写 `var/`, 除订阅了 Web Push 的浏览器对应的推送服务连接 (出站 HTTPS, TCP/IP 套接字已放行) 外不发起对外连接, 所以正常使用不受影响. 数据目录, `--cert` 或 `--key` 在 `/home`, `/root` 或 `/run/user` 之下时, `install` 自动改用 `ProtectHome=read-only` (仍只有 `var/` 可写); 其余选项照常. 再次执行 `install` 会重写这个单元文件, 自己的改动不要直接改它, 用 drop-in: `systemctl edit kaze-sync`, 在 `[Service]` 下写覆盖项 (例如让服务多写一个目录: `ReadWritePaths=/mnt/extra`; 排查问题时临时放开: `ProtectSystem=` 置空, 或 `SystemCallFilter=` 置空以清除过滤器), 保存后 `systemctl restart kaze-sync`. 主要选项 (`ProtectSystem=strict` 等) 需要 systemd 231 以上, 较新的选项 (如 `ProtectClock` 245, `ProtectProc` 247) 在老版本被忽略并在日志里留下警告, 加固程度相应降低. OpenRC 和 OpenWrt 的 procd 没有这类选项, 只靠专用用户和 `var/` 的属主隔离.
+- systemd 单元带加固选项 (依据与实测见 design 9.1): 服务只能写 `<数据目录>/var` (`ProtectSystem=strict` 加 `ReadWritePaths=<数据目录>/var`), 看不到 `/home`, `/root`, `/run/user` (`ProtectHome=yes`), 独占 `/tmp` 和 `/dev`, 不能提权, 不能改内核参数, 时钟和主机名, 只能建 TCP/IP 与本地套接字, 没有任何 capability, 系统调用限于 `@system-service` 并去掉 `@privileged`, `@resources`. 数据目录, `--cert` 或 `--key` 在 `/home`, `/root` 或 `/run/user` 之下时, `install` 自动改用 `ProtectHome=read-only` (仍只有 `var/` 可写); 其余选项照常. 再次执行 `install` 会重写这个单元文件, 自己的改动不要直接改它, 用 drop-in: `systemctl edit kaze-sync`, 在 `[Service]` 下写覆盖项 (例如让服务多写一个目录: `ReadWritePaths=/mnt/extra`; 排查问题时临时放开: `ProtectSystem=` 置空, 或 `SystemCallFilter=` 置空以清除过滤器), 保存后 `systemctl restart kaze-sync`. 主要选项 (`ProtectSystem=strict` 等) 需要 systemd 231 以上, 较新的选项 (如 `ProtectClock` 245, `ProtectProc` 247) 在老版本被忽略并在日志里留下警告, 加固程度相应降低. OpenRC 和 OpenWrt 的 procd 没有这类选项, 只靠专用用户和 `var/` 的属主隔离.
 
 ### 首次登录与资源
 
@@ -148,7 +148,7 @@ kaze-syncd export DIR [--data DIR] [--folder NAME|ID] [--at "2026-11-02 12:00[:0
 go run ./tools/adminstatus -setup                      # 一次: 从标准输入读密码, 存入 ~/.config/kaze-sync/admin-password (0600)
 go run ./tools/adminstatus -url https://HOST:PORT [-ca CA.pem | -fp sha256:HEX] [-expect 0.4.0] [-json] [-rename OLD=NEW]
 go run ./tools/adminstatus -resolve -folder F -device D (-scope S | -path P) -action discard|overwrite|upload [-save=false] [-yes -approve ID] [-wait 60s]
-go run ./tools/adminstatus -rules (-folder F | -global) -add LINE [-add LINE ...] [-apply]
+go run ./tools/adminstatus -rules (-folder F | -global) [-show] [-add LINE ...] [-apply]
 go run ./tools/adminstatus VERB [-yes] ...   # VERB: device-add, device-revoke, device-map, folder-new, folder-delete, settings, writectl, wc-ack, restore, push-del, push-test, versions, ls
 ```
 
@@ -210,7 +210,8 @@ N 存在全局库 `meta` 的 `write_window` (秒), 默认 60, 即 1 分钟; Web 
 `e2e/wc.go` 是写入控制的真机场景组 (设计 2.8.12): 用真实的 `kaze-syncc` 进程和一个运行中的服务端走一遍 "新文件夹提示, 交接, 同时写入, 离线编辑, 恢复后写入, 独占误写, git" 等场景, 并检查两端与服务端的哈希. 它不碰真实数据: 自己建设备 `wct-a`, `wct-b` 和文件夹 `wct-<场景>`, 结束时删掉.
 
 ```
-KAZE_E2E_PASSWORD='<管理员密码>' go run ./e2e -wc https://<服务器>:<端口> -wc-fp sha256:<指纹>
+read -rs KAZE_E2E_PASSWORD; export KAZE_E2E_PASSWORD   # 输入管理员密码, 不回显, 不进命令行历史
+go run ./e2e -wc https://<服务器>:<端口> -wc-fp sha256:<指纹>
 go run ./e2e -wc-local                       # 本机一次性服务端加两个 Linux 客户端, 试驱动本身
 ```
 

@@ -762,9 +762,6 @@ type ruleHit struct {
 // case-sensitive: Windows devices fold case, but the server deletes only what the rules name exactly.
 func (s *Server) ruleHits(folder int64, name, global, own string) ([]ruleHit, error) {
 	m, _ := ignore.Compile(append(splitRules(global), splitRules(own)...), false)
-	if m == nil {
-		return nil, nil
-	}
 	db, err := s.folderDB(folder)
 	if err != nil {
 		return nil, err
