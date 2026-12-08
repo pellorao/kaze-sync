@@ -48,11 +48,22 @@ func taskNameHit(line string, loc []int) bool {
 	end := loc[5]
 	if end < len(line) {
 		c := line[end]
-		if c == '/' || c == '.' || c == '-' || c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
+		if c == '.' {
+			// A '.' ends a sentence unless a file-name character follows (foo.md).
+			if end+1 < len(line) && isWordByte(line[end+1]) {
+				return false
+			}
+			return true
+		}
+		if c == '/' || c == '-' || c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
 			return false
 		}
 	}
 	return true
+}
+
+func isWordByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 // A hit is one match in one line.

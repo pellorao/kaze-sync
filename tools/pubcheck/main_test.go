@@ -31,6 +31,7 @@ func TestScanTextHits(t *testing.T) {
 		{j("// kaze-sync/", "cpufix2: findings"), "internal task name"},
 		{j("下次发布 (kaze-sync/", "release, 不早于"), "internal task name"},
 		{j("kaze-sync/", "bigfile"), "internal task name"},
+		{j("see kaze-sync/", "fix-login."), "internal task name"},
 	}
 	for _, c := range cases {
 		hits := scanText("x.md", []byte("first line\n"+c.line+"\n"))
