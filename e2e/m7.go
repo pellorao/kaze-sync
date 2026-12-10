@@ -105,7 +105,8 @@ func (d *driver) setVMClock(t time.Time) error {
 
 // exportDir runs "kaze-syncd export" in the VM with args and returns a new local directory holding the result.
 func (d *driver) exportDir(args string) (string, error) {
-	if _, err := d.sh("rm -rf /tmp/ex && %s export /tmp/ex --data %s %s", remoteBin, dataDir, args); err != nil {
+	said, err := d.sh("rm -rf /tmp/ex && %s export /tmp/ex --data %s %s", remoteBin, dataDir, args)
+	if err != nil {
 		return "", err
 	}
 	local, err := os.MkdirTemp(d.tmp, "export-")
@@ -114,7 +115,8 @@ func (d *driver) exportDir(args string) (string, error) {
 	}
 	if err := d.vm.TarGet("/tmp/ex", local); err != nil {
 		os.RemoveAll(local)
-		return "", err
+		ls, _ := d.vm.SSH("ls -la " + dataDir + "/var " + dataDir + "/var/folders")
+		return "", fmt.Errorf("%w; export said %q; state directory:\n%s", err, said, ls)
 	}
 	return local, nil
 }
@@ -446,6 +448,8 @@ func (m *m4) backup() error {
 	if _, err := d.sh("/etc/init.d/kaze-sync stop"); err != nil {
 		return err
 	}
+	ls, _ := d.vm.SSH("ls -la " + dataDir + "/var")
+	log.Printf("state directory with the service stopped:\n%s", ls)
 	err := d.vm.TarGet(dataDir+"/var", dir, "meta.db", "folders", "tls")
 	if _, err2 := d.sh("/etc/init.d/kaze-sync start"); err == nil {
 		err = err2
@@ -601,6 +605,12 @@ func (d *driver) waitFileOldPage(folder, dir, name, size string, timeout time.Du
 	})
 }
 
+// versionShim is the file the new install runs to read the installed version: upgradeFrom predates --version (v0.2.0
+// added it), so the driver puts this script in its place; it answers --version and runs the real old binary otherwise.
+func versionShim(real, ver string) string {
+	return "#!/bin/sh\n[ \"$1\" = --version ] && { echo kaze-syncd " + ver + "; exit 0; }\nexec " + real + " \"$@\"\n"
+}
+
 // upgradePhase: an old server and client sync; the new binary is installed over the old one
 // (design 9.3); the data is migrated and intact, and a client of the new version carries on.
 func (d *driver) upgradePhase() {
@@ -673,6 +683,11 @@ func (d *driver) upgradePhase() {
 			return err
 		}
 		pid, _ := d.serverPID()
+		inst := dataDir + "/" + "kaze-syncd"
+		if _, err := d.sh("cp %s /root/kaze-syncd-old && printf '%%s' '%s' > %s.shim && chmod 755 %s.shim && mv %s.shim %s",
+			inst, versionShim("/root/kaze-syncd-old", "0.0.0"), inst, inst, inst, inst); err != nil {
+			return err
+		}
 		out, err := d.sh("/root/kaze-syncd-new install --data %s", dataDir)
 		if err != nil {
 			return err
