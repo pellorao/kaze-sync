@@ -41,6 +41,8 @@ RSS 使用固定桶直方图: 256 MB 以下每桶 1 MB (十进制), 以上按 2 
 
 导出端只采用已经结束, `complete=true`, `window_seconds=86400` 的摘要. RSS 中位数是桶近似值, 与原始样本列表契约不同, 消费方需明确接受该近似口径; 不伪造原始样本. 重启丢失内存摘要, 不从零散历史日志补出完整日. GC 未证明真实峰值或明细截断时留作待测, 不以观察下界判定峰值通过.
 
+Windows 客户端构建时用 `-overlay` 去掉标准库 FIPS 熵源的 32 MiB 零数组 (`crypto/internal/fips140/drbg`, 只在 `GODEBUG=fips140` 下使用, 本项目不用): 该数组使 Private Bytes 多 33 MB, 且被外部读映像 (扫描器, 升级) 时整段驻留进工作集. 构建见 `tools/release/main.go` `overlayFor`, 测试 `TestWindowsClientHasNoEntropyArray`.
+
 ## 0. 为什么自研
 
 现有方案都至少缺一项硬需求: Syncthing (中心节点拓扑) 的路径, 本机覆盖规则和客户端错误分散在每台设备的本地 GUI 中, 不能集中配置和查看; Seafile 和 ownCloud Infinite Scale / OpenCloud 的排除规则只有简单通配符且在客户端本地配置; rclone bisync 不能持续监视, 多台机器并发运行没有协调; Unison 需要每台机器一份 profile, 冲突默认交互处理. 用户已决定跳过 Syncthing 试用, 直接自研.
