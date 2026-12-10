@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,6 +26,9 @@ const (
 	gcEvery = 24 * time.Hour
 	gcGrace = time.Hour // a block or tmp/ file must be older than this to be removed: uploads wait for their commit
 )
+
+// gcPercent is the GOGC setting while a GC runs (the default is 100).
+const gcPercent = 10
 
 // GCMemoryBudget bounds the memory of the reference array of one GC pass (design 7).
 var GCMemoryBudget = gcMemoryBudget("/proc/meminfo", gcMemoryLimitPaths("/proc/self/cgroup", "/sys/fs/cgroup")...)
@@ -130,7 +134,7 @@ func folderRefs(db *sql.DB) refSource {
 				return err
 			}
 			defer rows.Close()
-			var b []byte
+			var b sql.RawBytes // read in place: a copy per row would be garbage the size of the block lists
 			for rows.Next() {
 				if err := rows.Scan(&b); err != nil {
 					return err
@@ -293,7 +297,14 @@ func (s *Server) requestGC() {
 				before = resources.Reading{CPU: -1}
 			}
 			s.resources.BeginGC(start, before, GCMemoryBudget)
+			// The reference array is most of the heap during a GC and holds no pointers. With the default setting the
+			// collector would let the garbage of the directory walk grow to the size of the array before running; with
+			// this one it runs when the garbage reaches a tenth of the heap. The memory the pass held goes back to
+			// the system at the end.
+			normal := debug.SetGCPercent(gcPercent)
 			st, err := s.gc()
+			debug.SetGCPercent(normal)
+			debug.FreeOSMemory()
 			after, readErr := resources.ReadSelf()
 			if readErr != nil {
 				after = resources.Reading{CPU: -1}

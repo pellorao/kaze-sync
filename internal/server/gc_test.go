@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"testing"
@@ -222,5 +223,18 @@ func BenchmarkGCCollect(b *testing.B) {
 				b.ReportMetric(float64(peak)/(1<<20), "peakMB")
 			})
 		}
+	}
+}
+
+// A GC runs with a lower GOGC and puts the setting back.
+func TestGCRestoresGCPercent(t *testing.T) {
+	normal := debug.SetGCPercent(100)
+	debug.SetGCPercent(normal)
+	e := newEnv(t)
+	e.folder("f")
+	e.s.requestGC()
+	e.s.gcWG.Wait()
+	if got := debug.SetGCPercent(normal); got != normal {
+		t.Fatalf("GOGC after a GC is %d, want %d", got, normal)
 	}
 }

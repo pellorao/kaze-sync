@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"kaze-sync/internal/ignore"
@@ -174,18 +175,32 @@ func (s *Server) page(lang, name string) *template.Template {
 // staticFiles serves the embedded files; the ETag of each is the hash of its content, so a browser asks again on
 // every visit but downloads only what changed (design: low traffic).
 func staticFiles(static fs.FS) http.Handler {
-	etags := map[string]string{}
-	fs.WalkDir(static, ".", func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			b, _ := fs.ReadFile(static, p)
-			sum := sha256.Sum256(b)
-			etags[p] = `"` + hex.EncodeToString(sum[:8]) + `"`
+	// A hash is taken on the first request of a file: hashing every embedded file at start would read the whole
+	// binary (the fonts are most of it) into memory for a page that is rarely opened.
+	var etags sync.Map
+	etag := func(p string) string {
+		if tag, ok := etags.Load(p); ok {
+			return tag.(string)
 		}
-		return nil
-	})
+		f, err := static.Open(p)
+		if err != nil {
+			return ""
+		}
+		defer f.Close()
+		if fi, err := f.Stat(); err != nil || fi.IsDir() {
+			return ""
+		}
+		h := sha256.New()
+		if _, err := io.Copy(h, f); err != nil {
+			return ""
+		}
+		tag := `"` + hex.EncodeToString(h.Sum(nil)[:8]) + `"`
+		etags.Store(p, tag)
+		return tag
+	}
 	files := http.FileServerFS(static)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if tag := etags[strings.TrimPrefix(r.URL.Path, "/")]; tag != "" {
+		if tag := etag(strings.TrimPrefix(r.URL.Path, "/")); tag != "" {
 			w.Header().Set("ETag", tag)
 			if strings.HasPrefix(strings.TrimPrefix(r.URL.Path, "/"), "fonts/") && strings.HasSuffix(r.URL.Path, ".woff2") {
 				// Fonts change only with a release and are the heaviest files: a browser reuses them for a week without asking.
