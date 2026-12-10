@@ -2,7 +2,7 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG.zh-CN.md)
 
-Notable changes to kaze-sync are grouped by release below; versions follow `vMAJOR.MINOR.PATCH`.
+Notable changes to kaze-sync are grouped by release below; versions follow `MAJOR.MINOR.PATCH` (releases up to 0.8.1 are titled `vX.Y.Z`).
 
 ## Unreleased
 

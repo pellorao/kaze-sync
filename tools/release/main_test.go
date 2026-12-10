@@ -90,7 +90,7 @@ func TestArchiveReproducible(t *testing.T) {
 
 func TestPruneDist(t *testing.T) {
 	dist := t.TempDir()
-	for _, n := range []string{"v0.7.1", "v0.7.4", "v0.7.5", "v0.7.10", "v0.7.9", "notes", ".release-x"} {
+	for _, n := range []string{"v0.7.1", "v0.7.4", "v0.7.5", "v0.7.10", "v0.7.9", "0.7.11", "notes", ".release-x"} {
 		if err := os.MkdirAll(filepath.Join(dist, n), 0755); err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +101,7 @@ func TestPruneDist(t *testing.T) {
 	for _, e := range entries {
 		got = append(got, e.Name())
 	}
-	want := ".release-x notes v0.7.10 v0.7.4 v0.7.9"
+	want := ".release-x 0.7.11 notes v0.7.10 v0.7.4"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("got %v, want %s", got, want)
 	}
