@@ -222,9 +222,52 @@ func onGitHub(source, tag string) bool {
 	return cmd.Run() == nil
 }
 
+// noEntropy replaces the FIPS 140-3 entropy source of the Go standard library (crypto/internal/fips140/drbg). That
+// file declares a 32 MiB zero-filled array, which in a Windows program is committed at start (Private Bytes) and
+// becomes resident, whole, as soon as something reads the image (a scanner, an installer upgrade: 32 MiB of the
+// 60 MiB working set of the agent, 2026-12-10). The programs never run in FIPS mode (GODEBUG=fips140), the only
+// user of the array.
+const noEntropy = `package drbg
+
+func getEntropy() *[SeedSize]byte {
+	panic("FIPS 140-3 entropy generation is not built into kaze-sync")
+}
+`
+
+// overlayFor writes the overlay file that swaps the standard library file for noEntropy, in a new directory the
+// caller removes.
+func overlayFor() (overlay, dir string, err error) {
+	goroot, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		return "", "", err
+	}
+	if dir, err = os.MkdirTemp("", "release-overlay-"); err != nil {
+		return "", "", err
+	}
+	stub := filepath.Join(dir, "entropy.go")
+	target := filepath.Join(strings.TrimSpace(string(goroot)), "src", "crypto", "internal", "fips140", "drbg", "entropy_fips140.go")
+	js := fmt.Sprintf(`{"Replace":{%q:%q}}`, target, stub)
+	if err = os.WriteFile(stub, []byte(noEntropy), 0o644); err == nil {
+		overlay = filepath.Join(dir, "overlay.json")
+		err = os.WriteFile(overlay, []byte(js), 0o644)
+	}
+	return overlay, dir, err
+}
+
 func goBuild(source, stage, target, pkg, name, ldflags string) error {
 	fmt.Printf("Building %s/amd64 %s\n", target, name)
-	cmd := exec.Command("go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-ldflags", ldflags, "-o", filepath.Join(stage, name), "./cmd/"+pkg)
+	args := []string{"build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-ldflags", ldflags, "-o", filepath.Join(stage, name), "./cmd/" + pkg}
+	if target == "windows" {
+		overlay, dir, err := overlayFor()
+		if dir != "" {
+			defer os.RemoveAll(dir)
+		}
+		if err != nil {
+			return err
+		}
+		args = append([]string{"build", "-overlay", overlay}, args[1:]...)
+	}
+	cmd := exec.Command("go", args...)
 	cmd.Dir = source
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+target, "GOARCH=amd64", "GOAMD64=v1", "GOFLAGS=", "GOEXPERIMENT=", "GOWORK=off", "GOTOOLCHAIN=local", "GOPROXY=off", "GOSUMDB=off")
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr

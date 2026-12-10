@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"debug/pe"
 	"io"
 	"os"
 	"path/filepath"
@@ -103,5 +104,28 @@ func TestPruneDist(t *testing.T) {
 	want := ".release-x notes v0.7.10 v0.7.4 v0.7.9"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("got %v, want %s", got, want)
+	}
+}
+
+// The Windows client carries no 32 MiB entropy array (noEntropy): it is committed, and resident once an outside reader
+// touches the image, in an agent whose goal is a working set below 64 MB.
+func TestWindowsClientHasNoEntropyArray(t *testing.T) {
+	source, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage := t.TempDir()
+	if err := goBuild(source, stage, "windows", "kaze-syncc", "kaze-syncc.exe", "-s -w -buildid="); err != nil {
+		t.Fatal(err)
+	}
+	f, err := pe.Open(filepath.Join(stage, "kaze-syncc.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	for _, s := range f.Sections {
+		if s.VirtualSize > 8<<20 {
+			t.Fatalf("section %s is %d MiB; the entropy array of crypto/internal/fips140/drbg is back (a new Go version moved its file: update overlayFor)", s.Name, s.VirtualSize>>20)
+		}
 	}
 }
