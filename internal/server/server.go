@@ -155,6 +155,21 @@ func (e *schemaError) Error() string {
 	return "database schema version " + strconv.Itoa(e.have) + " differs from this binary's"
 }
 
+// newResources restores the retained resource days from the meta table and has the collector save them there.
+func newResources(db *sql.DB) *resources.Collector {
+	c := resources.New()
+	if saved := MetaString(db, resourceDaysKey); saved != "" {
+		if err := c.Restore([]byte(saved)); err != nil {
+			slog.Error("saved resource days are not used", "err", err)
+			c = resources.New()
+		}
+	}
+	c.Persist = func(b []byte) error { return SetMeta(db, resourceDaysKey, string(b)) }
+	return c
+}
+
+const resourceDaysKey = "resource_days"
+
 func newServer(db *sql.DB, varDir string, blobs *blobstore.Store, now func() time.Time) *Server {
 	vapid, err := vapidKey(db)
 	if err != nil {
@@ -162,7 +177,7 @@ func newServer(db *sql.DB, varDir string, blobs *blobstore.Store, now func() tim
 	}
 	return &Server{
 		vapid: vapid, jwts: map[string]jwtCache{}, pkeys: map[string]*pushKey{}, pushOffline: map[int64]int{}, gcFailed: MetaString(db, "last_gc_err") != "",
-		resources: resources.New(),
+		resources: newResources(db),
 		boot:      randomBase32(8), db: db, varDir: varDir, fdbs: map[int64]*sql.DB{}, blobs: blobs, now: now, tmpl: map[string]map[string]*template.Template{}, PollTimeout: proto.PollTimeoutS * time.Second, loginBodyTimeout: loginBodyTimeoutDefault, EventGap: 5 * time.Second,
 		stats: map[int64]folderStat{}, uiCh: make(chan struct{}), evDone: make(chan struct{}),
 		sessions: map[string]time.Time{}, codes: map[[32]byte]pendingCode{}, fails: map[string]*failure{},
@@ -171,6 +186,9 @@ func newServer(db *sql.DB, varDir string, blobs *blobstore.Store, now func() tim
 }
 
 func (s *Server) Close() error {
+	if err := s.resources.Save(); err != nil {
+		slog.Warn("saving resource days failed", "err", err)
+	}
 	s.fmu.Lock()
 	defer s.fmu.Unlock()
 	for _, db := range s.fdbs {

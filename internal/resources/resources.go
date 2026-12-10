@@ -1,8 +1,9 @@
-// Package resources keeps bounded, in-memory local-day process statistics.
+// Package resources keeps bounded local-day process statistics in memory; Marshal and Restore carry them across a restart.
 package resources
 
 import (
 	"context"
+	"log/slog"
 	"math/bits"
 	"sync"
 	"time"
@@ -95,6 +96,10 @@ type Collector struct {
 	valid bool
 	gc    *Cycle
 	gcHWM uint64
+
+	// Persist, when set before Start, receives the retained days every SaveEvery
+	// and on Save, so a restart can Restore them.
+	Persist func([]byte) error
 }
 
 func New() *Collector { return &Collector{days: make(map[string]*daily)} }
@@ -266,6 +271,7 @@ func (c *Collector) Days(now time.Time) []Day {
 func (c *Collector) Run(ctx context.Context) {
 	ticker := time.NewTicker(Every)
 	defer ticker.Stop()
+	saved := time.Now()
 	for {
 		select {
 		case <-ctx.Done():
@@ -276,6 +282,12 @@ func (c *Collector) Run(ctx context.Context) {
 				c.Failed()
 			} else {
 				c.Observe(time.Now(), r)
+			}
+			if time.Since(saved) >= SaveEvery {
+				saved = time.Now()
+				if err := c.Save(); err != nil {
+					slog.Warn("saving resource days failed", "err", err)
+				}
 			}
 		}
 	}
