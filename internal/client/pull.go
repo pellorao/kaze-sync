@@ -52,6 +52,17 @@ func (f *Folder) Pull(ctx context.Context) (Report, error) {
 	deleted := map[string]bool{} // the held deletions the server has deleted too, with whether the exclusion rules did
 	cursor := f.DB.metaInt("cursor")
 	since, held, bar := cursor, int64(0), int64(0)
+	// The cursor of the last page is saved late (pending): with the scan cursor in one transaction when both move, as
+	// they sit on one page. It is saved before anything reads it from the database (settleHeld) and on every way out.
+	var pending int64
+	saveCursor := func() error {
+		if pending == 0 {
+			return nil
+		}
+		err := f.DB.setMeta("cursor", pending)
+		pending = 0
+		return err
+	}
 	for more := true; more && err == nil; {
 		var page proto.ChangesResp
 		if page, err = f.API.Changes(ctx, f.ID, since); err != nil {
@@ -63,8 +74,12 @@ func (f *Folder) Pull(ctx context.Context) (Report, error) {
 		since, more = page.Cursor, page.More
 		keep := keepCursor(since, held, bar)
 		if keep > cursor {
-			if err = f.DB.setMeta("cursor", keep); err != nil {
-				break
+			if more {
+				if err = f.DB.setMeta("cursor", keep); err != nil {
+					break
+				}
+			} else {
+				pending = keep
 			}
 			cursor = keep
 		}
@@ -72,6 +87,9 @@ func (f *Folder) Pull(ctx context.Context) (Report, error) {
 	if err == nil {
 		f.seen = since
 		err = f.retryUnlinked(ctx)
+	}
+	if err == nil && (len(dels) > 0 || len(deleted) > 0) { // settleHeld reads and moves the cursor in the database
+		err = saveCursor()
 	}
 	if err == nil {
 		var thawed bool
@@ -85,9 +103,21 @@ func (f *Folder) Pull(ctx context.Context) (Report, error) {
 		// Nothing unsent is known in a scope with no since yet, and the cursor is whole: what is on disk was either sent or came with this Pull, so a
 		// change made after now began at this cursor. (A change in the moments of the Pull itself is the one the
 		// base check, not the since, still catches.) Without this the first edit after a Pull would carry an old since.
-		if c := f.DB.metaInt("cursor"); c != f.DB.metaInt("scanc") {
-			f.DB.setMeta("scanc", c)
+		c := pending
+		if c == 0 {
+			c = f.DB.metaInt("cursor")
 		}
+		if c != f.DB.metaInt("scanc") {
+			if pending != 0 {
+				f.DB.setMetas(map[string]any{"cursor": c, "scanc": c})
+				pending = 0
+			} else {
+				f.DB.setMeta("scanc", c)
+			}
+		}
+	}
+	if serr := saveCursor(); err == nil {
+		err = serr
 	}
 	waiting := 0 // entries held for files in use wait for the slow schedule, not the quick retry
 	for _, e := range f.pullErrs {

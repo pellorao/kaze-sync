@@ -234,6 +234,21 @@ func (l *localDB) setMeta(key string, v any) error {
 	return err
 }
 
+// setMetas saves several meta values in one transaction: one page write instead of one per value.
+func (l *localDB) setMetas(kv map[string]any) error {
+	tx, err := l.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for k, v := range kv {
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO meta VALUES(?, ?)`, k, v); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (l *localDB) metaInt(key string) int64 {
 	var v int64
 	l.db.QueryRow(`SELECT value FROM meta WHERE key=?`, key).Scan(&v)
