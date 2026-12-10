@@ -770,6 +770,12 @@ func (a *admin) restore(folder, path, at string, version int64, last bool, filte
 	}
 	if loc, err := resp.Location(); err == nil {
 		a.say("restored %s file(s), %s failed", loc.Query().Get("restored"), loc.Query().Get("failed"))
+		if n := loc.Query().Get("skipped"); n != "" {
+			a.say("skipped %s file(s) that the exclusion rules cover (change the rules first to restore them):", n)
+			for _, sp := range loc.Query()["sk"] {
+				a.say("    %s", sp)
+			}
+		}
 		if loc.Query().Get("failed") != "0" {
 			return 1, nil
 		}

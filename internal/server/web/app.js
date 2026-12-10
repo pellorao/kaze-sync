@@ -1529,7 +1529,7 @@
   const toast = $("[data-toast]");
   if (toast) {
     const u = new URL(location.href);
-    ["ok", "restored", "failed"].forEach((n) => u.searchParams.delete(n));
+    ["ok", "restored", "failed", "skipped", "sk"].forEach((n) => u.searchParams.delete(n));
     if (u.href !== location.href) history.replaceState(null, "", u);
     setTimeout(() => toast.remove(), 5000);
     toast.addEventListener("click", (e) => { if (e.target.closest("[data-toast-close]")) toast.remove(); });

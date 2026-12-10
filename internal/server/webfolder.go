@@ -277,6 +277,10 @@ func (s *Server) folderPage(w http.ResponseWriter, r *http.Request, ds *dialogSt
 	if ds != nil && ds.dialog == "dlg-restore" {
 		data["Scope"] = r.PostForm.Get("path")
 	}
+	if n, err := strconv.Atoi(r.FormValue("skipped")); err == nil && n > 0 && ds == nil { // the paths a directory restore skipped (4.5), shown as text only
+		sk := r.URL.Query()["sk"]
+		data["SkippedN"], data["SkippedPaths"] = n, sk[:min(len(sk), previewMax)]
+	}
 	if rv, err := strconv.ParseInt(r.FormValue("rv"), 10, 64); err == nil {
 		data["Restored"] = rv // when the version that has just been restored was written: only the number is echoed
 	}
@@ -330,6 +334,8 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) error {
 	switch {
 	case errors.Is(err, errNoVersion):
 		return bad(http.StatusNotFound, back, "err.noVersion")
+	case errors.Is(err, errExcluded):
+		return bad(http.StatusConflict, back, "err.restoreExcluded")
 	case errors.As(err, &re):
 		return bad(http.StatusConflict, back, "err.restoreFailed", "reason", re.msg)
 	case err != nil:
@@ -355,12 +361,22 @@ func (s *Server) restoreDir(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return fieldErr(s.folderPage, http.StatusBadRequest, "dlg-restore", "time", "err.timeFormat")
 	}
-	restored, failed, err := s.restoreDirAt(f.ID, p, at)
+	restored, failed, skipped, err := s.restoreDirAt(f.ID, p, at)
 	if err != nil {
 		return err
 	}
-	slog.Info("restore", "folder", f.Name, "path", p, "at", at, "restored", restored, "failed", failed)
-	http.Redirect(w, r, fmt.Sprintf("%s?dir=%s&restored=%d&failed=%d%s", back, url.QueryEscape(dir), restored, failed, keepDeleted(r)), http.StatusSeeOther)
+	if p != "" && len(skipped) == 1 && skipped[0] == p { // the scope is one file, and the rules cover it
+		return bad(http.StatusConflict, back, "err.restoreExcluded")
+	}
+	slog.Info("restore", "folder", f.Name, "path", p, "at", at, "restored", restored, "failed", failed, "skipped", len(skipped))
+	to := fmt.Sprintf("%s?dir=%s&restored=%d&failed=%d%s", back, url.QueryEscape(dir), restored, failed, keepDeleted(r))
+	if len(skipped) > 0 {
+		to += fmt.Sprintf("&skipped=%d", len(skipped))
+		for _, sp := range skipped[:min(len(skipped), previewMax)] {
+			to += "&sk=" + url.QueryEscape(sp)
+		}
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 	return nil
 }
 
@@ -385,7 +401,7 @@ func (s *Server) restorePreviewPage(w http.ResponseWriter, r *http.Request) erro
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Vary", "Accept-Language, Cookie")
 	return s.page(requestLang(r), "folder").ExecuteTemplate(w, "preview", map[string]any{"N": n, "Match": match, "Items": items, "Filtered": globFilter(r.FormValue("filter")) != nil,
-		"First": note.At, "Import": note.Import, "None": none})
+		"First": note.At, "Import": note.Import, "None": none, "Skipped": note.Skipped})
 }
 
 // restoreTicksPage answers the restore dialog's time axis: its marks and ends (restoreTicks), as JSON.

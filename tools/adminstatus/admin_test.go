@@ -26,6 +26,7 @@ type fakeAdmin struct {
 	loggedOut bool // POSTs redirect to /login, as the server does when the session is gone
 	pvCount   int
 	failedTo  string // restore-dir failed count
+	skipTo    string // restore-dir result tail naming the skipped paths ("&skipped=2&sk=a.log&sk=b.log"), "" for none
 	extra     bool   // folder 8 is named "7" and device 4 is named "3"
 	fname     string // folder 7 was renamed to this
 }
@@ -116,7 +117,7 @@ func (f *fakeAdmin) handler() http.Handler {
 		mux.HandleFunc("POST "+p, post(func(*http.Request) string { return "/x?file=a.txt" }))
 	}
 	mux.HandleFunc("POST /folders/new", post(func(*http.Request) string { return "/folders/9" }))
-	mux.HandleFunc("POST /folders/7/restore-dir", post(func(*http.Request) string { return "/folders/7?restored=2&failed=" + f.failedTo }))
+	mux.HandleFunc("POST /folders/7/restore-dir", post(func(*http.Request) string { return "/folders/7?restored=2&failed=" + f.failedTo + f.skipTo }))
 	mux.HandleFunc("POST /devices/add", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
 		f.mu.Lock()
@@ -286,6 +287,14 @@ func TestAdminRestore(t *testing.T) {
 		t.Errorf("dir: code %d %v\n%s", code, p, out)
 	}
 	mustHave(t, out, "restored 2 file(s), 0 failed")
+	// Files the exclusion rules cover are skipped by the server: the command lists them, and that is not a failure.
+	f.skipTo = "&skipped=2&sk=a.log&sk=docs%2Fb.log"
+	code, out = runAdminFake(t, f, "restore", "-folder", "projects", "-path", "a", "-time", "2026-11-01 10:00", "-yes")
+	mustHave(t, out, "restored 2 file(s), 0 failed", "skipped 2 file(s) that the exclusion rules cover", "    a.log", "    docs/b.log")
+	if code != 0 {
+		t.Errorf("skipped restore: code %d", code)
+	}
+	f.skipTo = ""
 	f.failedTo = "1"
 	if code, _ = runAdminFake(t, f, "restore", "-folder", "7", "-time", "2026-11-01 10:00", "-yes"); code != 1 {
 		t.Errorf("failed restore: code %d", code)

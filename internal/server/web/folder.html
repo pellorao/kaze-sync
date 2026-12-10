@@ -11,6 +11,7 @@
 {{if not .Dir}}<span class="dot-sep">{{template "folder-state" .}}</span>{{end}}
 <span class="dot-sep wc-line">{{tm "fo.wc.line" "mode" .WCMode "from" .WCFrom}}{{if .WCOwner}}{{tm "fo.wc.owner" "device" .WCOwner "time" (time .WCUntil)}}{{end}}</span>
 {{if or .Errors .Warnings}}<button type="button" class="dot-sep notice-link" data-notif="ng-{{.Folder.ID}}">{{if .Errors}}<span class="cnt err">{{icon "err"}}{{t "notif.nErr" "n" .Errors}}</span>{{end}}{{if .Warnings}}<span class="cnt warn">{{icon "warn"}}{{t "notif.nWarn" "n" .Warnings}}</span>{{end}}</button>{{end}}</p>
+{{if .SkippedN}}<div class="note warn skipped-n" role="status">{{icon "warn"}}<div class="lines"><p>{{t "rs.skipped" "s" .SkippedN}}</p><ul class="mono">{{range .SkippedPaths}}<li>{{.}}</li>{{end}}</ul></div></div>{{end}}
 <section class="card" data-menu-area="blank" data-path="{{.Dir}}">
 <div class="list-h"><span>{{t "fo.items" "n" (len .Entries)}}</span><span class="sp"></span><button type="button" class="update-hint" data-reload hidden>{{icon "refresh"}}{{t "fo.reload"}}</button></div>
 {{if .Entries}}<div class="tscroll"><table class="files">
@@ -68,10 +69,10 @@
 
 {{define "wc-data"}} data-wc-mode="{{if .Explicit}}{{.Mode}}{{end}}" data-wc-dev="{{.DevID}}" data-inh="{{.InhMode}}" data-inh-from="{{.InhFrom}}"{{end}}
 
-{{define "preview"}}<div class="preview-h" data-count="{{.N}}">{{icon "history"}}<span>{{if .N}}{{else if .None}}{{t "pv.none"}}{{else}}{{t "pv.same"}}{{end}}</span></div>
+{{define "preview"}}<div class="preview-h" data-count="{{.N}}">{{icon "history"}}<span>{{if .N}}{{else if .Skipped}}{{t "pv.skipped" "s" .Skipped}}{{else if .None}}{{t "pv.none"}}{{else}}{{t "pv.same"}}{{end}}</span></div>
 {{if .First}}<div class="first-n">{{icon "info"}}<span>{{if .Import}}{{tm "pv.firstImport" "time" (time .First)}}{{else}}{{tm "pv.firstRecord" "time" (time .First)}}{{end}}</span></div>{{end}}
 {{if .N}}<ul>{{range .Items}}<li><span class="p">{{.Path}}</span><span class="s {{if .Gone}}deleted{{else}}changed{{end}}">{{if .Gone}}{{t "fo.deleted"}}{{else}}{{t "pv.changed"}}{{end}}</span></li>{{end}}</ul>
-<div class="more-n">{{tm "pv.count" "n" .N}}{{if .Filtered}}, {{t "pv.filtered" "m" .Match}}{{end}}{{if gt .Match (len .Items)}}, {{t "pv.shown" "k" (len .Items)}}{{end}}</div>{{end}}{{end}}
+<div class="more-n">{{tm "pv.count" "n" .N}}{{if .Filtered}}, {{t "pv.filtered" "m" .Match}}{{end}}{{if gt .Match (len .Items)}}, {{t "pv.shown" "k" (len .Items)}}{{end}}{{if .Skipped}}, {{t "pv.skipped" "s" .Skipped}}{{end}}</div>{{end}}{{end}}
 
 {{define "dialogs"}}
 <dialog id="dlg-restore" class="dlg restore" data-folder-name="{{.Folder.Name}}" data-keep-days="{{.KeepDays}}"{{if eq .Open "dlg-restore"}} data-autoopen{{end}} aria-labelledby="rs-t"><form method="post" action="/folders/{{.Folder.ID}}/restore-dir">
