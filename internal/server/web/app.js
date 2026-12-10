@@ -124,6 +124,8 @@
     if (d.leave && !("discard" in c.dataset)) d.leave(); else d.close(); // Esc on a dialog with unsaved edits asks first (d.leave); the cancel button is the answer already
   });
   document.addEventListener("close", (e) => { // a dialog the URL opened takes its parameters with it, so reload does not reopen it
+    const home = e.target.dataset && e.target.dataset.home; // a POST rendered it at a path with no page (/devices/add): back to the page
+    if (home) history.replaceState(null, "", home);
     const names = e.target.dataset && e.target.dataset.clear;
     if (!names) return;
     const u = new URL(location.href);
