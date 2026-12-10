@@ -209,6 +209,9 @@ func (in *Installer) installedData(svc *service) (string, error) {
 	return string(matches[0][1]), nil
 }
 
+// errVersionUnanswered is what InstalledVersion wraps when the installed binary ran but gave no version.
+var errVersionUnanswered = errors.New("installed kaze-syncd gave no version")
+
 func (in *Installer) checkInstalledVersion(data string) error {
 	dst := filepath.Join(data, binName)
 	if sameFile(in.Self, dst) {
@@ -225,6 +228,9 @@ func (in *Installer) checkInstalledVersion(data string) error {
 		return fmt.Errorf("%s is not a regular file", dst)
 	}
 	old, err := in.InstalledVersion(dst)
+	if errors.Is(err, errVersionUnanswered) {
+		return nil // v0.1.0 has no --version: older than 0.2.0, so replacing it is never a downgrade
+	}
 	if err != nil {
 		return fmt.Errorf("cannot read installed kaze-syncd version: %w", err)
 	}

@@ -4,9 +4,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
-	"os/exec"
-	"strings"
 	"testing"
 )
 
@@ -44,25 +41,5 @@ func TestOldFileRow(t *testing.T) {
 	}
 	if oldFileRow(page, "a.txt", "19 B") || oldFileRow(page, "b.txt", "18 B") {
 		t.Fatal("a wrong size or name matches")
-	}
-}
-
-// The installed server of upgradePhase predates --version (v0.2.0 added it), so the new install cannot read its version.
-// versionShim stands in for the file that install runs: it answers --version and hands everything else to the real binary.
-func TestVersionShim(t *testing.T) {
-	dir := t.TempDir()
-	real := dir + "/real"
-	if err := os.WriteFile(real, []byte("#!/bin/sh\necho real \"$@\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	shim := dir + "/shim"
-	if err := os.WriteFile(shim, []byte(versionShim(real, "0.0.0")), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for args, want := range map[string]string{"--version": "kaze-syncd 0.0.0", "run --data /x": "real run --data /x"} {
-		out, err := exec.Command(shim, strings.Fields(args)...).Output()
-		if err != nil || strings.TrimSpace(string(out)) != want {
-			t.Errorf("shim %s = %q (%v), want %q", args, out, err, want)
-		}
 	}
 }

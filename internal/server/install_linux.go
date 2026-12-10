@@ -32,12 +32,16 @@ func readInstalledVersion(path string) (string, error) {
 	cmd := exec.CommandContext(ctx, "/proc/self/fd/3", "--version")
 	cmd.ExtraFiles = []*os.File{f}
 	out, err := cmd.Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && ctx.Err() == nil {
+		return "", fmt.Errorf("%v: %w", err, errVersionUnanswered)
+	}
 	if err != nil {
 		return "", err
 	}
 	v, ok := strings.CutPrefix(strings.TrimSpace(string(out)), binName+" ")
 	if !ok {
-		return "", errors.New("unexpected --version output")
+		return "", fmt.Errorf("unexpected --version output: %w", errVersionUnanswered)
 	}
 	return v, nil
 }

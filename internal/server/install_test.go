@@ -11,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"math/big"
 	"net"
 	"os"
@@ -833,6 +834,47 @@ func TestInstallRefusesToReplaceNewerBinary(t *testing.T) {
 				t.Fatalf("changed installation: binary %q, error %v, commands %v", b, err, f.cmds)
 			}
 		})
+	}
+}
+
+// The first release (v0.1.0) has no --version: when the installed binary runs but gives no version, install treats it as
+// older than 0.2.0 and upgrades; any other failure to read the version still stops the install with its message.
+func TestInstallUpgradesBinaryThatAnswersNoVersion(t *testing.T) {
+	f := newFakeSystem(t)
+	if err := f.install(InstallOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	f.in.InstalledVersion = func(string) (string, error) {
+		return "", fmt.Errorf("exit status 2: %w", errVersionUnanswered)
+	}
+	if err := os.WriteFile(f.in.Self, []byte("binary v2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.install(InstallOptions{}); err != nil {
+		t.Fatalf("upgrade of a binary without --version: %v", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(f.data, binName)); string(b) != "binary v2" {
+		t.Fatalf("binary not upgraded: %q", b)
+	}
+}
+
+func TestInstallStopsWhenInstalledVersionCannotBeRead(t *testing.T) {
+	f := newFakeSystem(t)
+	if err := f.install(InstallOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	f.in.InstalledVersion = func(string) (string, error) {
+		return "", errors.New("installed kaze-syncd must be a root-owned regular file writable only by root")
+	}
+	if err := os.WriteFile(f.in.Self, []byte("binary v2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := f.install(InstallOptions{})
+	if err == nil || !strings.Contains(err.Error(), "cannot read installed kaze-syncd version") {
+		t.Fatalf("unreadable version: %v", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(f.data, binName)); string(b) != "binary v1" {
+		t.Fatalf("changed installation: %q", b)
 	}
 }
 

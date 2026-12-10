@@ -605,12 +605,6 @@ func (d *driver) waitFileOldPage(folder, dir, name, size string, timeout time.Du
 	})
 }
 
-// versionShim is the file the new install runs to read the installed version: upgradeFrom predates --version (v0.2.0
-// added it), so the driver puts this script in its place; it answers --version and runs the real old binary otherwise.
-func versionShim(real, ver string) string {
-	return "#!/bin/sh\n[ \"$1\" = --version ] && { echo kaze-syncd " + ver + "; exit 0; }\nexec " + real + " \"$@\"\n"
-}
-
 // upgradePhase: an old server and client sync; the new binary is installed over the old one
 // (design 9.3); the data is migrated and intact, and a client of the new version carries on.
 func (d *driver) upgradePhase() {
@@ -683,11 +677,6 @@ func (d *driver) upgradePhase() {
 			return err
 		}
 		pid, _ := d.serverPID()
-		inst := dataDir + "/" + "kaze-syncd"
-		if _, err := d.sh("cp %s /root/kaze-syncd-old && printf '%%s' '%s' > %s.shim && chmod 755 %s.shim && mv %s.shim %s",
-			inst, versionShim("/root/kaze-syncd-old", "0.0.0"), inst, inst, inst, inst); err != nil {
-			return err
-		}
 		out, err := d.sh("/root/kaze-syncd-new install --data %s", dataDir)
 		if err != nil {
 			return err
