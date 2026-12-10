@@ -448,10 +448,10 @@ func (m *m4) backup() error {
 	if _, err := d.sh("/etc/init.d/kaze-sync stop"); err != nil {
 		return err
 	}
-	// The stop command may return before the process has exited (procd signals it and goes on): the timeline of the
-	// process and of the -wal sizes goes into the log, then the documented backup waits for the exit (operations.md).
-	timeline, _ := d.vm.SSH(`for i in $(seq 1 40); do p=$(pidof kaze-syncd); echo "up=$(cut -d' ' -f1 /proc/uptime) pid=[$p] wal=$(ls -l ` + dataDir + `/var/meta.db-wal ` + dataDir + `/var/folders/*-wal 2>/dev/null | awk '{print $5}' | tr '\n' ,)"; [ -z "$p" ] && break; sleep 0.25; done`)
-	log.Printf("process and -wal sizes after the stop command returned:\n%s", timeline)
+	// The stop command may return before the process has exited (procd signals it and goes on): the documented backup
+	// waits for the exit (operations.md), and the log keeps how long that took and what -wal files were left.
+	timeline, _ := d.vm.SSH(`t0=$(cut -d' ' -f1 /proc/uptime); echo "stop returned at up=$t0 pid=[$(pidof kaze-syncd)]"; for i in $(seq 1 60); do pidof kaze-syncd >/dev/null || break; sleep 1; done; echo "exit seen at up=$(cut -d' ' -f1 /proc/uptime) pid=[$(pidof kaze-syncd)]"; ls -l ` + dataDir + `/var/meta.db-wal ` + dataDir + `/var/folders/*-wal 2>&1`)
+	log.Printf("process exit and -wal files after the stop command returned:\n%s", timeline)
 	ls, _ := d.vm.SSH("ls -la " + dataDir + "/var " + dataDir + "/var/folders")
 	log.Printf("state directory with the service stopped:\n%s", ls)
 	err := d.vm.TarGet(dataDir+"/var", dir, "$(cd "+dataDir+"/var && echo meta.db*)", "folders", "tls") // meta.db and its -wal, as the manual says
