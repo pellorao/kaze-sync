@@ -4,6 +4,12 @@
 
 Notable changes to kaze-sync are grouped by release below; versions follow `vMAJOR.MINOR.PATCH`.
 
+## Unreleased
+
+### Added
+
+- Folder rename: the folder page's title-row **⋯** menu has **Rename folder…**. The new name follows the new-folder rules and must not clash with another folder. The folder keeps its id, files, version history, device mappings, write control and rules; devices keep syncing with nothing to change. `tools/adminstatus folder-rename -folder F -name NEW` submits the same form from a script.
+
 ## v0.8.1 - 2026-12-01
 
 Patch release: server-side fixes to the held-changes dialog and the Web UI refresh, and four more read and push verbs for the admin status tool.

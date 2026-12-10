@@ -403,6 +403,36 @@ func (s *Server) restoreTicksPage(w http.ResponseWriter, r *http.Request) error 
 }
 
 // deleteFolder removes a folder that no device maps, with its database. Its blocks go at the next GC.
+// renameFolder gives a folder another name (design 2.3). Only folders.name changes: the id, and with it the folder
+// database, the mappings and the clients' state, stay.
+func (s *Server) renameFolder(w http.ResponseWriter, r *http.Request) error {
+	f, err := s.loadFolder(r)
+	if err != nil {
+		return err
+	}
+	name := strings.TrimSpace(r.FormValue("name"))
+	if name == f.Name {
+		http.Redirect(w, r, "/folders/"+strconv.FormatInt(f.ID, 10)+"?ok=saved", http.StatusSeeOther)
+		return nil
+	}
+	if !validFolderName(name) {
+		return fieldErr(s.folderPage, http.StatusBadRequest, "dlg-rename-folder", "name", "err.folderName")
+	}
+	err = s.configChange(func(tx *sql.Tx) (bool, error) {
+		_, err := tx.Exec(`UPDATE folders SET name=? WHERE id=?`, name, f.ID)
+		return true, err
+	})
+	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
+		return fieldErr(s.folderPage, http.StatusConflict, "dlg-rename-folder", "name", "err.folderDup")
+	}
+	if err != nil {
+		return err
+	}
+	slog.Info("folder renamed", "folder_id", f.ID, "old", f.Name, "new", name)
+	http.Redirect(w, r, "/folders/"+strconv.FormatInt(f.ID, 10)+"?ok=saved", http.StatusSeeOther)
+	return nil
+}
+
 func (s *Server) deleteFolder(w http.ResponseWriter, r *http.Request) error {
 	f, err := s.loadFolder(r)
 	if err != nil {

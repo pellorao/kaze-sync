@@ -83,3 +83,41 @@ func TestAgentTakesTheNewDeviceName(t *testing.T) {
 		t.Fatalf("device.json of another enrollment rewritten: %q", d.Name)
 	}
 }
+
+// A folder renamed on the server keeps its runner (no stop, no new full scan) and keeps syncing (design 3.5).
+func TestFolderRenameKeepsTheRunner(t *testing.T) {
+	t.Parallel()
+	e := newCEnv(t)
+	e.srv.PollTimeout = 300 * time.Millisecond
+	dev, api := e.newDevice()
+	f := e.newFolder("Docs")
+	root := filepath.Join(t.TempDir(), "docs")
+	e.mapFolder(dev, f, root, true)
+	a := &Agent{Dir: t.TempDir(), API: api, NewFS: cfs.OS, OS: runtime.GOOS, Stable: 0, Debounce: 50 * time.Millisecond,
+		ScanInterval: time.Hour, RetryAfter: time.Hour}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- a.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	writeFile(t, filepath.Join(root, "a.txt"), "one")
+	eventually(t, "a.txt to be uploaded", func() bool { return e.count(f, `SELECT count(*) FROM files WHERE path='a.txt'`) == 1 })
+	runner := func() *runner {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.runners[f]
+	}
+	before := runner()
+	if st, body := e.post("/folders/"+strconv.FormatInt(f, 10)+"/rename", url.Values{"name": {"Docs-2"}}); st != 303 {
+		t.Fatalf("rename: %d %s", st, body)
+	}
+	eventually(t, "the new configuration", func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return len(a.cfg.Folders) == 1 && a.cfg.Folders[0].Name == "Docs-2"
+	})
+	writeFile(t, filepath.Join(root, "b.txt"), "two")
+	eventually(t, "b.txt to be uploaded", func() bool { return e.count(f, `SELECT count(*) FROM files WHERE path='b.txt'`) == 1 })
+	if runner() != before {
+		t.Fatal("the folder's runner was replaced by the rename")
+	}
+}

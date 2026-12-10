@@ -219,7 +219,7 @@
     blank: (c) => [[restoreLabel(c.row.dataset), "restore", "restore-dir"]],
     "folder-head": (c) => {
       const n = +c.row.dataset.maps;
-      return [[restoreLabel(c.row.dataset), "restore", "restore-dir"], wcItem,
+      return [[restoreLabel(c.row.dataset), "restore", "restore-dir"], wcItem, [rt("js.menu.renameFolder"), "edit", "rename-folder"],
         [rt("js.menu.delFolder"), "trash", "del-folder", { danger: true, disabled: n > 0, hint: n > 0 ? rt("js.menu.delFolderHint", { n }) : "" }]];
     },
     "map-row": () => [[rt("js.menu.editMap"), "edit", "edit-map"], [rt("js.menu.delMap"), "trash", "del-map", { danger: true }]],
@@ -263,6 +263,7 @@
       f.requestSubmit();
     },
     rename: () => { const d = $("#dlg-rename"); $("form", d).reset(); openDialog(d); },
+    "rename-folder": () => { const d = $("#dlg-rename-folder"); $("form", d).reset(); openDialog(d); },
     revoke: () => $("#f-revoke").requestSubmit(),
     "del-folder": () => $("#f-del-folder").requestSubmit(),
   };
