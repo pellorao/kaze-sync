@@ -111,13 +111,14 @@ func TestHeldWaitingNamesOfflineDevice(t *testing.T) {
 	l.post(l.web, "/folders/"+itoa(l.f)+"/resolve", url.Values{"device": {itoa(l.b)}, "scope": {"d:D"}, "action": {"discard"}, "seen": {itoa(seen)}})
 	l.pollActions(l.tb, l.f) // B polls: it is online, and the decision is on its way
 	page := func() string { _, p := l.get(l.web, "/folders/"+itoa(l.f)+"?held="+itoa(l.b)); return p }
+	offlineRow := trFor("zh-CN").T("dlg.held.waitingOffline", "device", "B")
 	on := page()
-	if !strings.Contains(on, "稍后执行") || !strings.Contains(on, "等待 B 执行") || strings.Contains(on, "离线）") {
+	if !strings.Contains(on, "稍后执行") || !strings.Contains(on, "等待 B 执行") || strings.Contains(on, offlineRow) {
 		t.Errorf("online wording changed:\n%.3000s", regexp.MustCompile(`(?s)id="dlg-held".*`).FindString(on))
 	}
 	l.clk.Add(2 * time.Minute) // past the online window, inside the time a decision is waited for
 	off := page()
-	if !strings.Contains(off, "data-waiting") || !strings.Contains(off, "等待 B 执行（离线）") || strings.Contains(off, "稍后执行") {
+	if !strings.Contains(off, "data-waiting") || !strings.Contains(off, offlineRow) || strings.Contains(off, "稍后执行") {
 		t.Errorf("offline wording:\n%.3000s", regexp.MustCompile(`(?s)id="dlg-held".*`).FindString(off))
 	}
 }
