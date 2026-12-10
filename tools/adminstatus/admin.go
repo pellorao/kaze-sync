@@ -35,6 +35,7 @@ var (
 	pvItemRe    = regexp.MustCompile(`<li><span class="p">(.*?)</span><span class="s (deleted|changed)">`)
 	folderIDRe  = regexp.MustCompile(`^/folders/(\d+)`)
 	deviceRowRe = regexp.MustCompile(`<a class="dn" href="/devices/(\d+)">(.*?)</a>`)
+	pendingRe   = regexp.MustCompile(`<tr class="pend" data-pending="([^"]+)"`)
 )
 
 // refusal says why the server did not take a form: the message of its error page or dialog.
@@ -146,7 +147,7 @@ func runAdmin(c *http.Client, base string, args []string, w io.Writer) int {
 	fs.SetOutput(w)
 	fs.BoolVar(&a.yes, "yes", false, "submit (without it only print what would be sent)")
 	var (
-		name    = fs.String("name", "", "device-add, folder-new, folder-rename: the name")
+		name    = fs.String("name", "", "device-add, device-cancel, folder-new, folder-rename: the name")
 		device  = fs.String("device", "", "device name or id")
 		folder  = fs.String("folder", "", "folder name or id")
 		path    = fs.String("path", "", "device-map: the device's local path; writectl, restore, versions: a path inside the folder")
@@ -178,6 +179,7 @@ func runAdmin(c *http.Client, base string, args []string, w io.Writer) int {
 	}{
 		{"device-add", func() (int, error) { return a.deviceAdd(*name) }},
 		{"device-revoke", func() (int, error) { return a.deviceRevoke(*device) }},
+		{"device-cancel", func() (int, error) { return a.deviceCancel(*name) }},
 		{"device-map", func() (int, error) { return a.deviceMap(*device, *folder, *path, *adopt, *unmap) }},
 		{"folder-new", func() (int, error) { return a.folderNew(*name) }},
 		{"folder-rename", func() (int, error) { return a.folderRename(*folder, *name) }},
@@ -240,6 +242,48 @@ func (a *admin) deviceAdd(name string) (int, error) {
 			a.say("  %s", plain(string(c[1])))
 		}
 	}
+	return 0, nil
+}
+
+// deviceCancel withdraws the unused enrollment code of a device name: the overview lists it as a pending row and
+// device-revoke does not know it (it is not a device yet).
+func (a *admin) deviceCancel(name string) (int, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return 0, errors.New("-name is needed (the name of a pending enrollment on the overview)")
+	}
+	pending := func() (bool, error) {
+		ov, err := a.overview()
+		if err != nil {
+			return false, err
+		}
+		for _, m := range pendingRe.FindAllStringSubmatch(ov, -1) {
+			if html.UnescapeString(m[1]) == name {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	if ok, err := pending(); err != nil {
+		return 0, err
+	} else if !ok {
+		return 0, fmt.Errorf("no pending enrollment %q on the overview (a registered device is removed with device-revoke)", name)
+	}
+	a.say("would cancel the pending enrollment of %q: its code and download links stop working at once; the name is free again", name)
+	if !a.yes {
+		a.dry()
+		return 0, nil
+	}
+	if _, code := a.submit("/devices/pending/cancel", url.Values{"name": {name}}); code != 0 {
+		return code, nil
+	}
+	if ok, err := pending(); err != nil {
+		return 0, err
+	} else if ok {
+		a.say("adminstatus: the pending enrollment is still on the overview")
+		return 1, nil
+	}
+	a.say("cancelled; read back: the pending enrollment is gone from the overview")
 	return 0, nil
 }
 

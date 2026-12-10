@@ -306,6 +306,8 @@ The links, the commands and the installed client all use the address that you ty
 
 An installer fetched from the dialog carries the enrollment code and the certificate fingerprint of your server, so you type nothing on the new computer. The code is valid for one enrollment and 15 minutes, whichever comes first; if it expires, generate a new one.
 
+Until a code is used or expires, the device table lists the device as a **Pending** (`待注册`) row with its name and the time left. The code and the install commands cannot be shown again, so if you did not copy them, press **Cancel** (`取消`) on the row and add the device again, or wait for the code to expire. Adding a name that is still pending is refused, and the message says how many minutes are left. Pending rows are kept only in memory and disappear when the server restarts.
+
 ### 3.1 Linux client
 
 You need an x86-64 (`amd64`) Linux computer that runs systemd, because the client agent runs as a systemd user service (other init systems, such as OpenRC on Alpine, are not supported on the client; the installer checks for `systemctl` first and stops with an explanation, before it changes anything). On that computer, either paste the `curl` line from the dialog into a terminal, or download the Linux link in a browser and run the file:

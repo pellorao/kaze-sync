@@ -29,6 +29,7 @@ type fakeAdmin struct {
 	skipTo    string // restore-dir result tail naming the skipped paths ("&skipped=2&sk=a.log&sk=b.log"), "" for none
 	extra     bool   // folder 8 is named "7" and device 4 is named "3"
 	fname     string // folder 7 was renamed to this
+	pending   bool   // an unused enrollment code of the name "phone" is listed
 }
 
 func newFakeAdmin() *fakeAdmin {
@@ -49,6 +50,9 @@ func (f *fakeAdmin) handler() http.Handler {
 				name = f.fname
 			}
 			fmt.Fprintf(w, `<a href="/folders/7" aria-describedby="wf7">%s</a>`, name)
+		}
+		if f.pending {
+			w.Write([]byte(`<tr class="pend" data-pending="phone"><td><span class="dn">phone</span></td></tr>`))
 		}
 		if f.extra {
 			w.Write([]byte(`<a href="/folders/8" aria-describedby="wf8">7</a><a class="dn" href="/devices/4">3</a>`))
@@ -97,6 +101,8 @@ func (f *fakeAdmin) handler() http.Handler {
 			switch r.URL.Path {
 			case "/devices/3/revoke":
 				f.devices = false
+			case "/devices/pending/cancel":
+				f.pending = false
 			case "/devices/3/mapping":
 				f.mapped = r.PostForm.Get("action") == "save"
 			case "/folders/7/delete":
@@ -113,7 +119,7 @@ func (f *fakeAdmin) handler() http.Handler {
 			http.Redirect(w, r, redirect(r), http.StatusSeeOther)
 		}
 	}
-	for _, p := range []string{"/devices/3/revoke", "/devices/3/mapping", "/folders/7/delete", "/folders/7/rename", "/settings", "/settings/timezone", "/settings/window", "/folders/7/writectl", "/folders/7/wc-ack", "/folders/7/restore"} {
+	for _, p := range []string{"/devices/3/revoke", "/devices/pending/cancel", "/devices/3/mapping", "/folders/7/delete", "/folders/7/rename", "/settings", "/settings/timezone", "/settings/window", "/folders/7/writectl", "/folders/7/wc-ack", "/folders/7/restore"} {
 		mux.HandleFunc("POST "+p, post(func(*http.Request) string { return "/x?file=a.txt" }))
 	}
 	mux.HandleFunc("POST /folders/new", post(func(*http.Request) string { return "/folders/9" }))
@@ -152,12 +158,13 @@ func mustHave(t *testing.T, out string, want ...string) {
 
 func TestAdminDryRunsSendNothing(t *testing.T) {
 	for _, args := range [][]string{
-		{"device-add", "-name", "newdev"}, {"device-revoke", "-device", "wsl"}, {"device-map", "-device", "wsl", "-folder", "projects", "-path", "/data"},
+		{"device-add", "-name", "newdev"}, {"device-revoke", "-device", "wsl"}, {"device-cancel", "-name", "phone"}, {"device-map", "-device", "wsl", "-folder", "projects", "-path", "/data"},
 		{"folder-new", "-name", "fresh"}, {"folder-rename", "-folder", "projects", "-name", "projects-claude"}, {"folder-delete", "-folder", "projects"}, {"settings", "-keep-days", "10"},
 		{"writectl", "-folder", "projects", "-mode", "single"}, {"wc-ack", "-folder", "7"}, {"restore", "-folder", "projects", "-version", "5"},
 		{"restore", "-folder", "projects", "-path", "a", "-time", "2026-11-01 10:00"},
 	} {
 		f := newFakeAdmin()
+		f.pending = true
 		code, out := runAdminFake(t, f, args...)
 		if code != 0 || !strings.Contains(out, "dry run") {
 			t.Errorf("%v: code %d\n%s", args, code, out)
@@ -191,6 +198,26 @@ func TestAdminDeviceAddRevokeMap(t *testing.T) {
 		t.Errorf("revoke: code %d\n%s", code, out)
 	}
 	mustHave(t, out, "gone from the overview")
+}
+
+func TestAdminDeviceCancel(t *testing.T) {
+	f := newFakeAdmin()
+	f.pending = true
+	code, out := runAdminFake(t, f, "device-cancel", "-name", "phone", "-yes")
+	if code != 0 || f.pending || f.posts["/devices/pending/cancel"].Get("name") != "phone" {
+		t.Errorf("cancel: code %d\n%s", code, out)
+	}
+	mustHave(t, out, "gone from the overview")
+	// A name without a pending entry (a registered device, or a typo) is refused before anything is sent.
+	for _, name := range []string{"wsl", "nobody", ""} {
+		f = newFakeAdmin()
+		f.pending = true
+		code, out = runAdminFake(t, f, "device-cancel", "-name", name, "-yes")
+		if code != 2 || f.posts["/devices/pending/cancel"] != nil {
+			t.Errorf("-name %q: code %d\n%s", name, code, out)
+		}
+	}
+	mustHave(t, out, "-name is needed")
 }
 
 func TestAdminFolders(t *testing.T) {
