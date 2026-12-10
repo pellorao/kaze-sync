@@ -24,7 +24,7 @@ var archiveTime = time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
 
 func main() {
 	source := flag.String("source", ".", "source tree (also supports an exported tag)")
-	out := flag.String("out", "", "output directory (default: <source>/dist/v<version>)")
+	out := flag.String("out", "", "output directory (default: <source>/dist/<version>)")
 	flag.Parse()
 	if err := release(*source, *out); err != nil {
 		fmt.Fprintln(os.Stderr, "release:", err)
@@ -47,7 +47,7 @@ func release(source, out string) error {
 	}
 	prune := out == ""
 	if out == "" {
-		out = filepath.Join(source, "dist", "v"+version)
+		out = filepath.Join(source, "dist", version)
 	}
 	out, err = filepath.Abs(out)
 	if err != nil {
@@ -154,7 +154,7 @@ func release(source, out string) error {
 		}
 	}
 	fmt.Println("Packages:", out)
-	fmt.Printf("gh release create %s --verify-tag --notes-file %s", shellQuote("v"+version), shellQuote(filepath.Join(source, "RELEASE-NOTES.md")))
+	fmt.Printf("gh release create %s --verify-tag --notes-file %s", shellQuote(version), shellQuote(filepath.Join(source, "RELEASE-NOTES.md")))
 	for _, name := range append(archives, "SHA256SUMS") {
 		fmt.Print(" ", shellQuote(filepath.Join(out, name)))
 	}
@@ -165,12 +165,12 @@ func release(source, out string) error {
 	return nil
 }
 
-// keepDist is how many of the newest dist/vX.Y.Z directories a release keeps.
+// keepDist is how many of the newest dist/X.Y.Z (or older dist/vX.Y.Z) directories a release keeps.
 const keepDist = 2
 
-var distDirRE = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)$`)
+var distDirRE = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)$`)
 
-// pruneDist removes all but the newest keepDist dist/vX.Y.Z directories, except
+// pruneDist removes all but the newest keepDist dist/X.Y.Z (or older dist/vX.Y.Z) directories, except
 // those whose release is not on GitHub (published reports whether it is):
 // those are kept and named so the maintainer can upload them first.
 func pruneDist(dist string, published func(tag string) bool) {

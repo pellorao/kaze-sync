@@ -2,7 +2,7 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG.zh-CN.md)
 
-kaze-sync 的重要变更按发布版本分组列于下方, 版本号遵循 `vMAJOR.MINOR.PATCH` 格式.
+kaze-sync 的重要变更按发布版本分组列于下方, 版本号遵循 `MAJOR.MINOR.PATCH` 格式 (0.8.1 及之前的发布标题写作 `vX.Y.Z`).
 
 ## 未发布
 

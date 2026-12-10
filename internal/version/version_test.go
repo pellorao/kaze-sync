@@ -31,13 +31,13 @@ func TestCompareOrdersReleaseComponentsNumerically(t *testing.T) {
 }
 
 // A release raises Version and turns the Unreleased changelog section into the heading of that version; forgetting one of
-// the two fails here. Release notes carry the version in their title.
+// the two fails here. Release notes carry the version in their title; releases up to 0.8.1 wrote it as vX.Y.Z, later ones write the bare version.
 func TestVersionMatchesChangelogAndNotes(t *testing.T) {
 	for _, c := range []struct{ file, re string }{
-		{"CHANGELOG.md", `(?m)^## v(\S+) - \d{4}-\d{2}-\d{2}$`},
-		{"CHANGELOG.zh-CN.md", `(?m)^## v(\S+) - \d{4}-\d{2}-\d{2}$`},
-		{"RELEASE-NOTES.md", `(?m)^# kaze-sync v(\S+) release notes$`},
-		{"RELEASE-NOTES.zh-CN.md", `(?m)^# kaze-sync v(\S+) 发布说明$`},
+		{"CHANGELOG.md", `(?m)^## v?(\S+) - \d{4}-\d{2}-\d{2}$`},
+		{"CHANGELOG.zh-CN.md", `(?m)^## v?(\S+) - \d{4}-\d{2}-\d{2}$`},
+		{"RELEASE-NOTES.md", `(?m)^# kaze-sync v?(\S+) release notes$`},
+		{"RELEASE-NOTES.zh-CN.md", `(?m)^# kaze-sync v?(\S+) 发布说明$`},
 	} {
 		b, err := os.ReadFile("../../" + c.file)
 		if err != nil {
