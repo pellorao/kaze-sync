@@ -27,6 +27,7 @@ type fakeAdmin struct {
 	pvCount   int
 	failedTo  string // restore-dir failed count
 	extra     bool   // folder 8 is named "7" and device 4 is named "3"
+	fname     string // folder 7 was renamed to this
 }
 
 func newFakeAdmin() *fakeAdmin {
@@ -42,7 +43,11 @@ func (f *fakeAdmin) handler() http.Handler {
 			w.Write([]byte(`<a class="dn" href="/devices/3">wsl</a>`))
 		}
 		if f.folders {
-			w.Write([]byte(`<a href="/folders/7" aria-describedby="wf7">projects</a>`))
+			name := "projects"
+			if f.fname != "" {
+				name = f.fname
+			}
+			fmt.Fprintf(w, `<a href="/folders/7" aria-describedby="wf7">%s</a>`, name)
 		}
 		if f.extra {
 			w.Write([]byte(`<a href="/folders/8" aria-describedby="wf8">7</a><a class="dn" href="/devices/4">3</a>`))
@@ -95,6 +100,8 @@ func (f *fakeAdmin) handler() http.Handler {
 				f.mapped = r.PostForm.Get("action") == "save"
 			case "/folders/7/delete":
 				f.folders = false
+			case "/folders/7/rename":
+				f.fname = r.PostForm.Get("name")
 			case "/settings":
 				f.keep, _ = atoi(r.PostForm.Get("keep_days"))
 			case "/settings/timezone":
@@ -105,7 +112,7 @@ func (f *fakeAdmin) handler() http.Handler {
 			http.Redirect(w, r, redirect(r), http.StatusSeeOther)
 		}
 	}
-	for _, p := range []string{"/devices/3/revoke", "/devices/3/mapping", "/folders/7/delete", "/settings", "/settings/timezone", "/settings/window", "/folders/7/writectl", "/folders/7/wc-ack", "/folders/7/restore"} {
+	for _, p := range []string{"/devices/3/revoke", "/devices/3/mapping", "/folders/7/delete", "/folders/7/rename", "/settings", "/settings/timezone", "/settings/window", "/folders/7/writectl", "/folders/7/wc-ack", "/folders/7/restore"} {
 		mux.HandleFunc("POST "+p, post(func(*http.Request) string { return "/x?file=a.txt" }))
 	}
 	mux.HandleFunc("POST /folders/new", post(func(*http.Request) string { return "/folders/9" }))
@@ -145,7 +152,7 @@ func mustHave(t *testing.T, out string, want ...string) {
 func TestAdminDryRunsSendNothing(t *testing.T) {
 	for _, args := range [][]string{
 		{"device-add", "-name", "newdev"}, {"device-revoke", "-device", "wsl"}, {"device-map", "-device", "wsl", "-folder", "projects", "-path", "/data"},
-		{"folder-new", "-name", "fresh"}, {"folder-delete", "-folder", "projects"}, {"settings", "-keep-days", "10"},
+		{"folder-new", "-name", "fresh"}, {"folder-rename", "-folder", "projects", "-name", "projects-claude"}, {"folder-delete", "-folder", "projects"}, {"settings", "-keep-days", "10"},
 		{"writectl", "-folder", "projects", "-mode", "single"}, {"wc-ack", "-folder", "7"}, {"restore", "-folder", "projects", "-version", "5"},
 		{"restore", "-folder", "projects", "-path", "a", "-time", "2026-11-01 10:00"},
 	} {
@@ -201,6 +208,33 @@ func TestAdminFolders(t *testing.T) {
 	f = newFakeAdmin()
 	f.refuse = true
 	if code, out = runAdminFake(t, f, "folder-delete", "-folder", "projects", "-yes"); code != 2 || !strings.Contains(out, "folder is mapped") {
+		t.Errorf("refused: code %d\n%s", code, out)
+	}
+}
+
+func TestAdminFolderRename(t *testing.T) {
+	f := newFakeAdmin()
+	code, out := runAdminFake(t, f, "folder-rename", "-folder", "projects", "-name", " projects-claude ", "-yes")
+	mustHave(t, out, "read back: folder projects (id 7) is now \"projects-claude\"")
+	if code != 0 || f.posts["/folders/7/rename"].Get("name") != "projects-claude" {
+		t.Errorf("rename: code %d\n%s", code, out)
+	}
+	if code, out = runAdminFake(t, f, "folder-rename", "-folder", "7", "-name", "projects-claude", "-yes"); code != 0 || !strings.Contains(out, "nothing to do") {
+		t.Errorf("same name: code %d\n%s", code, out)
+	}
+	f = newFakeAdmin()
+	f.extra = true // folder 8 is named "7"
+	for _, tc := range [][]string{
+		{"-folder", "projects", "-name", "7"}, {"-folder", "projects", "-name", "8"}, {"-folder", "8", "-name", "projects"},
+		{"-folder", "7", "-name", "x"}, {"-folder", "projects", "-name", ""}, {"-folder", "projects", "-name", "a\nb"}, {"-name", "x"},
+	} {
+		if code, out = runAdminFake(t, f, append([]string{"folder-rename"}, append(tc, "-yes")...)...); code != 2 || f.posts["/folders/7/rename"] != nil || f.posts["/folders/8/rename"] != nil {
+			t.Errorf("%v: code %d\n%s", tc, code, out)
+		}
+	}
+	f = newFakeAdmin()
+	f.refuse = true
+	if code, out = runAdminFake(t, f, "folder-rename", "-folder", "projects", "-name", "x", "-yes"); code != 2 {
 		t.Errorf("refused: code %d\n%s", code, out)
 	}
 }

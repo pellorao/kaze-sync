@@ -420,6 +420,12 @@ func (a *Agent) nextWake() time.Duration {
 	return max(time.Until(next), 0)
 }
 
+// withName is fc with another Name: the folder name only labels the configuration and takes no part in syncing.
+func withName(fc proto.FolderConfig, name string) proto.FolderConfig {
+	fc.Name = name
+	return fc
+}
+
 // applyConfig starts, restarts and stops folder runners to match the configuration (design 3.5).
 // unplanned reports whether a configured folder has no runner yet; the caller holds a.mu.
 func (a *Agent) unplanned() bool {
@@ -458,7 +464,7 @@ func (a *Agent) applyConfig() {
 	}
 	a.mu.Unlock()
 	for id, r := range a.runners {
-		if fc, ok := want[id]; ok && reflect.DeepEqual(fc, r.cfg) {
+		if fc, ok := want[id]; ok && reflect.DeepEqual(withName(fc, r.cfg.Name), r.cfg) { // a folder renamed on the server keeps running (design 3.5)
 			a.mu.Lock()
 			if r.cfgVer != cfg.Version { // an exclusive may have moved without the client's view changing
 				r.cfgVer, r.requeue, r.s.full, r.s.pull = cfg.Version, true, true, true

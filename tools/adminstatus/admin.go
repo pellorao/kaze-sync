@@ -146,7 +146,7 @@ func runAdmin(c *http.Client, base string, args []string, w io.Writer) int {
 	fs.SetOutput(w)
 	fs.BoolVar(&a.yes, "yes", false, "submit (without it only print what would be sent)")
 	var (
-		name    = fs.String("name", "", "device-add, folder-new: the name")
+		name    = fs.String("name", "", "device-add, folder-new, folder-rename: the name")
 		device  = fs.String("device", "", "device name or id")
 		folder  = fs.String("folder", "", "folder name or id")
 		path    = fs.String("path", "", "device-map: the device's local path; writectl, restore, versions: a path inside the folder")
@@ -180,6 +180,7 @@ func runAdmin(c *http.Client, base string, args []string, w io.Writer) int {
 		{"device-revoke", func() (int, error) { return a.deviceRevoke(*device) }},
 		{"device-map", func() (int, error) { return a.deviceMap(*device, *folder, *path, *adopt, *unmap) }},
 		{"folder-new", func() (int, error) { return a.folderNew(*name) }},
+		{"folder-rename", func() (int, error) { return a.folderRename(*folder, *name) }},
 		{"folder-delete", func() (int, error) { return a.folderDelete(*folder) }},
 		{"settings", func() (int, error) { return a.settings(*keep, *tz, *window) }},
 		{"writectl", func() (int, error) { return a.writectl(*folder, *path, *mode, *device) }},
@@ -382,6 +383,53 @@ func (a *admin) folderNew(name string) (int, error) {
 	}
 	a.say("created folder %s", name)
 	return 0, nil
+}
+
+func (a *admin) folderRename(folder, name string) (int, error) {
+	name = strings.TrimSpace(name)
+	if folder == "" {
+		return 0, errors.New("-folder is needed")
+	}
+	if name == "" || len(name) > 64 || strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 }) {
+		return 0, errors.New("folder-rename needs -name of 1-64 characters without control characters")
+	}
+	ov, err := a.overview()
+	if err != nil {
+		return 0, err
+	}
+	rows := rowsOf(folderRowRe, ov)
+	id, old, err := folderRefIn(rows, folder)
+	if err != nil {
+		return 0, err
+	}
+	if name == old {
+		a.say("folder %s (id %s) already has that name; nothing to do", old, id)
+		return 0, nil
+	}
+	for _, r := range rows { // another folder's name, or another folder's id (a reference would become ambiguous)
+		if r[0] != id && (r[1] == name || r[0] == name) {
+			return 0, fmt.Errorf("a folder named %q already exists or has that id", name)
+		}
+	}
+	a.say("would rename folder %s (id %s) to %q; its files, history and device mappings stay", old, id, name)
+	if !a.yes {
+		a.dry()
+		return 0, nil
+	}
+	if _, code := a.submit("/folders/"+id+"/rename", url.Values{"name": {name}}); code != 0 {
+		return code, nil
+	}
+	if ov, err = a.overview(); err != nil {
+		return 0, err
+	}
+	for _, r := range rowsOf(folderRowRe, ov) {
+		if r[0] == id && r[1] == name {
+			a.say("renamed; read back: folder %s (id %s) is now %q", old, id, name)
+			return 0, nil
+		}
+	}
+	a.say("adminstatus: the overview does not show the new name")
+	return 1, nil
 }
 
 func (a *admin) folderDelete(folder string) (int, error) {

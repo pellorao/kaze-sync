@@ -12,7 +12,7 @@
 //
 //	go run ./tools/adminstatus VERB [-yes] ...
 //	                                            # the other operations of the web pages, a dry run unless -yes; VERB is one of
-//	                                            # device-add, device-revoke, device-map, folder-new, folder-delete, settings,
+//	                                            # device-add, device-revoke, device-map, folder-new, folder-rename, folder-delete, settings,
 //	                                            # writectl, wc-ack, restore (see operations.md)
 //
 // The report also lists what the bell shows (errors and warnings), so an operator can name them to the user.

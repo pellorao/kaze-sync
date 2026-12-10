@@ -275,6 +275,7 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 		"POST /folders/{id}/restore":        s.restore,
 		"POST /folders/{id}/restore-dir":    s.restoreDir,
 		"POST /folders/{id}/delete":         s.deleteFolder,
+		"POST /folders/{id}/rename":         s.renameFolder,
 		"POST /folders/{id}/writectl":       s.writectlHandler,
 		"POST /folders/{id}/wc-ack":         s.wcAckHandler,
 		"POST /folders/{id}/resolve":        s.resolveHandler,
@@ -661,9 +662,14 @@ func (s *Server) addDevice(w http.ResponseWriter, r *http.Request) error {
 	}})
 }
 
+// validFolderName is the rule for the name of a new or renamed folder.
+func validFolderName(name string) bool {
+	return name != "" && len(name) <= 64 && !strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 })
+}
+
 func (s *Server) newFolder(w http.ResponseWriter, r *http.Request) error {
 	name := strings.TrimSpace(r.FormValue("name"))
-	if name == "" || len(name) > 64 || strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 }) {
+	if !validFolderName(name) {
 		return fieldErr(s.overviewPage, http.StatusBadRequest, "dlg-new-folder", "name", "err.folderName")
 	}
 	var n int
