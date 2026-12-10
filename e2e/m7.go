@@ -475,7 +475,7 @@ func (m *m4) backup() error {
 func (m *m4) m7Scenarios() {
 	d := m.d
 	if !d.step("M7 setup: folder m7a on both clients", func() error {
-		id, err := d.web.newFolder("m7a")
+		id, err := d.web.newFreeFolder("m7a")
 		if err != nil {
 			return err
 		}
@@ -622,7 +622,7 @@ func (d *driver) upgradePhase() {
 		if err := a.enroll(d.base, code, d.fp); err != nil {
 			return err
 		}
-		fid, err := d.web.newFolder("upg")
+		fid, err := d.web.newFreeFolder("upg")
 		if err != nil {
 			return err
 		}

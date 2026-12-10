@@ -27,3 +27,11 @@ func TestPipeTarOK(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A receiver that has read what it needs and exits at once (tar at its end marker) succeeds, whatever the sender's
+// exit status: the sender may still be finishing when the receiver is done.
+func TestPipeTarReceiverFirst(t *testing.T) {
+	if err := pipeTar(exec.Command("sh", "-c", "printf a; sleep 0.2"), exec.Command("head", "-c", "1")); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -397,7 +397,7 @@ func (d *driver) certMode() {
 		if err := a.enroll(d.base, code, ""); err != nil {
 			return err
 		}
-		fid, err := d.web.newFolder("certfolder")
+		fid, err := d.web.newFreeFolder("certfolder")
 		if err != nil {
 			return err
 		}

@@ -140,7 +140,7 @@ func (m *m4) twoDrives() error {
 	}
 	defer exec.Command("cmd.exe", "/c", "subst", drive, "/D").Run()
 	m.d.metric("M6 drive letters: the second drive is %s, created without admin rights by `subst %s %s`", drive, drive, target)
-	id, err := d.web.newFolder("m6x")
+	id, err := d.web.newFreeFolder("m6x")
 	if err != nil {
 		return err
 	}
@@ -247,7 +247,7 @@ func (m *m4) lockedFile() error {
 func (m *m4) m6Scenarios() {
 	d := m.d
 	if !d.step("M6 setup: folder m6a", func() error {
-		id, err := d.web.newFolder("m6a")
+		id, err := d.web.newFreeFolder("m6a")
 		if err != nil {
 			return err
 		}

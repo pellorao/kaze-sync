@@ -50,7 +50,8 @@ func (d *driver) absent(folder, dir, name string) error {
 	if err != nil {
 		return err
 	}
-	if fileRow(page, name) != "" {
+	// A name the server refuses is listed as an "unsynced" row (reported by the device); it is not on the server.
+	if row := fileRow(page, name); row != "" && !strings.Contains(row, `data-kind="unsynced"`) {
 		return fmt.Errorf("%s is on the server", name)
 	}
 	return nil
@@ -74,7 +75,7 @@ func (d *driver) syncScenarios() {
 			return err
 		}
 		for _, n := range []string{"docs", "media", "data", "existing"} {
-			if ids[n], err = d.web.newFolder(n); err != nil {
+			if ids[n], err = d.web.newFreeFolder(n); err != nil {
 				return err
 			}
 			dirs[n] = filepath.Join(d.tmp, "wsl-files", n)
@@ -330,7 +331,7 @@ func (d *driver) windowsScenario() {
 		if err != nil {
 			return err
 		}
-		fid, err := d.web.newFolder("winfolder")
+		fid, err := d.web.newFreeFolder("winfolder")
 		if err != nil {
 			return err
 		}
