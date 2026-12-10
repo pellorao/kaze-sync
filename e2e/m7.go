@@ -105,7 +105,8 @@ func (d *driver) setVMClock(t time.Time) error {
 
 // exportDir runs "kaze-syncd export" in the VM with args and returns a new local directory holding the result.
 func (d *driver) exportDir(args string) (string, error) {
-	if _, err := d.sh("rm -rf /tmp/ex && %s export /tmp/ex --data %s %s", remoteBin, dataDir, args); err != nil {
+	said, err := d.sh("rm -rf /tmp/ex && %s export /tmp/ex --data %s %s", remoteBin, dataDir, args)
+	if err != nil {
 		return "", err
 	}
 	local, err := os.MkdirTemp(d.tmp, "export-")
@@ -114,7 +115,8 @@ func (d *driver) exportDir(args string) (string, error) {
 	}
 	if err := d.vm.TarGet("/tmp/ex", local); err != nil {
 		os.RemoveAll(local)
-		return "", err
+		ls, _ := d.vm.SSH("ls -la " + dataDir + "/var " + dataDir + "/var/folders")
+		return "", fmt.Errorf("%w; export said %q; state directory:\n%s", err, said, ls)
 	}
 	return local, nil
 }
@@ -446,6 +448,8 @@ func (m *m4) backup() error {
 	if _, err := d.sh("/etc/init.d/kaze-sync stop"); err != nil {
 		return err
 	}
+	ls, _ := d.vm.SSH("ls -la " + dataDir + "/var")
+	log.Printf("state directory with the service stopped:\n%s", ls)
 	err := d.vm.TarGet(dataDir+"/var", dir, "meta.db", "folders", "tls")
 	if _, err2 := d.sh("/etc/init.d/kaze-sync start"); err == nil {
 		err = err2
