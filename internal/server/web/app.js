@@ -135,6 +135,15 @@
     returnFocus(e.target, was);
   }, true);
 
+  // A form marked data-back returns to the page it was sent from: the pages send no Referer, so it carries the address.
+  document.addEventListener("submit", (e) => { // data-back
+    const f = e.target;
+    if (!f.dataset || !("back" in f.dataset)) return;
+    let i = f.querySelector('input[name="back"]');
+    if (!i) { i = document.createElement("input"); i.type = "hidden"; i.name = "back"; f.appendChild(i); }
+    i.value = location.pathname + location.search;
+  });
+
   const cf = $("#dlg-confirm");
   let pending = null;
   document.addEventListener("submit", (e) => {

@@ -273,8 +273,27 @@ func (s *Server) wcAckHandler(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.uiBump()
-	http.Redirect(w, r, "/folders/"+strconv.FormatInt(f.ID, 10), http.StatusSeeOther)
+	// The pages send no Referer (Referrer-Policy), so the form carries the page it was clicked on in `back`; a user
+	// who clears the reminders one by one from the bell stays where they are. Anything but a local path is ignored.
+	dest := "/folders/" + strconv.FormatInt(f.ID, 10)
+	if b := r.FormValue("back"); localPath(b) {
+		dest = b
+	}
+	http.Redirect(w, r, dest, http.StatusSeeOther)
 	return nil
+}
+
+// localPath reports whether p is a path of this server (so a redirect to it cannot leave the site or split a header).
+func localPath(p string) bool {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.Contains(p, `\`) {
+		return false
+	}
+	for _, c := range p {
+		if c < 0x20 || c == 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 // heldRowView is one held change as the decision dialog shows it.
