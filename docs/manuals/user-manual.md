@@ -776,7 +776,7 @@ Here is the complete backup procedure (shown with `systemd`; substitute your ser
 
 ```bash
 systemctl stop kaze-sync                                                          # server
-cd /var/lib/kaze-sync/var && tar cf /backup/meta.tar meta.db folders tls
+cd /var/lib/kaze-sync/var && tar cf /backup/meta.tar meta.db* folders tls              # meta.db* includes its -wal file: do not copy meta.db alone
 systemctl start kaze-sync                                                         # downtime: seconds
 tar cf /backup/blobs.tar blobs
 tar cf /backup/ca.tar -C /var/lib/kaze-sync ca                                     # only in local CA mode

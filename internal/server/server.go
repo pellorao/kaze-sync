@@ -192,9 +192,21 @@ func (s *Server) Close() error {
 	s.fmu.Lock()
 	defer s.fmu.Unlock()
 	for _, db := range s.fdbs {
+		mergeWAL(db)
 		db.Close()
 	}
+	mergeWAL(s.db)
 	return s.db.Close()
+}
+
+// mergeWAL writes the committed pages of the write-ahead log back into the database file and empties the log. A
+// request handler may still hold a connection when Close runs (http.Server.Close does not wait for handlers), and
+// the last connection to close is what removes the log; a backup of the main files taken after the service has
+// stopped (design 9.4) must not depend on that.
+func mergeWAL(db *sql.DB) {
+	if _, err := db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		slog.Warn("merging the write-ahead log failed", "err", err)
+	}
 }
 
 // folderDB returns the open database of a folder, opening it on first use. A
