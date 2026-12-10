@@ -69,7 +69,7 @@ func missing(paths ...string) error {
 // the case mode follows each device's system.
 func (m *m4) m5Global() error {
 	d := m.d
-	_, page, _ := d.web.get("/")
+	_, page, _ := d.web.get("/settings")
 	base := d.rulesText(page)
 	if !strings.Contains(base, "Thumbs.db") {
 		return fmt.Errorf("the global rules do not start as the defaults: %q", base)

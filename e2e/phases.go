@@ -151,7 +151,7 @@ func (d *driver) reboot(command string) error {
 // that keeps the VM's CPUs busy when the client died.
 func waitBlobsCmd(dir string, n, limitSec int) string {
 	return fmt.Sprintf("t0=$(date +%%s); while [ $(find %s/var/blobs -type f | wc -l) -lt %d ]; do "+
-		"[ $(( $(date +%%s) - t0 )) -gt %d ] && { echo 'timeout waiting for blobs' >&2; exit 1; }; done", dir, n, limitSec)
+		"[ $(( $(date +%%s) - t0 )) -gt %d ] && { echo 'timeout waiting for blobs' >&2; exit 1; }; done; true", dir, n, limitSec)
 }
 
 func (d *driver) blobCount() (int, error) {
