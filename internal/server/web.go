@@ -767,7 +767,7 @@ type ruleHit struct {
 // ruleHits lists the live files of a folder that its rules (the global ones, then its own) exclude. The match is
 // case-sensitive: Windows devices fold case, but the server deletes only what the rules name exactly.
 func (s *Server) ruleHits(folder int64, name, global, own string) ([]ruleHit, error) {
-	m, _ := ignore.Compile(append(splitRules(global), splitRules(own)...), false)
+	excluded := ruleJudge(global, own)
 	db, err := s.folderDB(folder)
 	if err != nil {
 		return nil, err
@@ -778,17 +778,42 @@ func (s *Server) ruleHits(folder int64, name, global, own string) ([]ruleHit, er
 	}
 	defer rows.Close()
 	var out []ruleHit
-	c := m.Cached() // the files of a directory are listed together: judge each directory once
 	for rows.Next() {
 		h := ruleHit{Folder: folder, Name: name}
 		if err := rows.Scan(&h.Path, &h.Seq); err != nil {
 			return nil, err
 		}
-		if c.ExcludedPath(h.Path, false) {
+		if excluded(h.Path) {
 			out = append(out, h)
 		}
 	}
 	return out, rows.Err()
+}
+
+// ruleResync counts the files of a folder that the exclusion deleted from the server and that the rules (global, then
+// own) no longer cover: the devices that kept their copies upload them again once the rules are saved. Files that
+// were never uploaded, because a rule covered them from the start, are not known to the server and not counted.
+func (s *Server) ruleResync(folder int64, global, own string) (int, error) {
+	db, err := s.folderDB(folder)
+	if err != nil {
+		return 0, err
+	}
+	rows, err := db.Query(`SELECT path FROM files WHERE hash IS NULL AND device=? ORDER BY path`, excludedDevice)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	excluded, n := ruleJudge(global, own), 0
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return 0, err
+		}
+		if !excluded(p) {
+			n++
+		}
+	}
+	return n, rows.Err()
 }
 
 // hitsToken identifies a preview: the rule text and the list of hits. A save is valid for exactly the rules and the
@@ -805,9 +830,11 @@ func hitsToken(text string, hits []ruleHit) string {
 // hitsView is what the page shows of the hits: the number, the first few paths and the token to confirm them.
 // Changed says that the files differ from the ones the person previewed. Total counts every hit and Token covers
 // them all; Filter (a glob, see globFilter) only narrows the list: Match is how many pass it, Paths the first
-// previewMax of those.
+// previewMax of those. Resync, set only by the preview, is how many files that the exclusion deleted sync again under
+// the text (-1: not asked); it is not part of the token, saving it changes nothing on the server.
 type hitsView struct {
 	Total, Match int
+	Resync       int
 	Paths        []string
 	Filter       string
 	Filtered     bool
@@ -816,7 +843,7 @@ type hitsView struct {
 }
 
 func newHitsView(text string, hits []ruleHit, withFolder bool, filter string) *hitsView {
-	v := &hitsView{Total: len(hits), Token: hitsToken(text, hits)}
+	v := &hitsView{Total: len(hits), Resync: -1, Token: hitsToken(text, hits)}
 	keep := globFilter(filter)
 	if keep != nil {
 		v.Filtered, v.Filter = true, strings.TrimSpace(filter)
@@ -925,8 +952,8 @@ func ruleText(r *http.Request) string {
 
 // rulesPreview answers the rule boxes when the person asks to preview: the files on the server that the text in the
 // box would delete, as the fragment of the "hits" template (also for none), with the token that a save must carry.
-// Nothing is stored.
-func (s *Server) rulesPreview(impact func(text string) ([]ruleHit, bool, error)) handler {
+// The fragment also says (resync) how many files the removed rules free. Nothing is stored.
+func (s *Server) rulesPreview(impact func(text string) ([]ruleHit, bool, error), resync func(text string) (int, error)) handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		r.Body = http.MaxBytesReader(w, r.Body, 2*maxRulesText)
 		text := ruleText(r)
@@ -940,9 +967,13 @@ func (s *Server) rulesPreview(impact func(text string) ([]ruleHit, bool, error))
 		if err != nil {
 			return err
 		}
+		v := newHitsView(text, hits, withFolder, r.FormValue("filter"))
+		if v.Resync, err = resync(text); err != nil {
+			return err
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Vary", "Accept-Language, Cookie")
-		return s.page(requestLang(r), "settings").ExecuteTemplate(w, "hits", newHitsView(text, hits, withFolder, r.FormValue("filter")))
+		return s.page(requestLang(r), "settings").ExecuteTemplate(w, "hits", v)
 	}
 }
 
@@ -1013,6 +1044,19 @@ func (s *Server) globalImpact() func(text string) ([]ruleHit, bool, error) {
 	}
 }
 
+// globalResync counts the files that the exclusion deleted and that new global rules free, over every folder.
+func (s *Server) globalResync(text string) (n int, _ error) {
+	fols, err := queryAll(s.db, func(rows *sql.Rows, f *folderRow) error { return rows.Scan(&f.ID, &f.Name, &f.Rules) }, `SELECT id, name, rules FROM folders ORDER BY name`)
+	for _, f := range fols {
+		k, rerr := s.ruleResync(f.ID, text, f.Rules)
+		if rerr != nil {
+			return 0, rerr
+		}
+		n += k
+	}
+	return n, err
+}
+
 func (s *Server) saveGlobalRules(w http.ResponseWriter, r *http.Request) error {
 	return s.saveRules(w, r, s.settingsPage, "rules", "/settings?ok=rules", `SELECT value FROM meta WHERE key='global_rules'`, `UPDATE meta SET value=? WHERE key='global_rules'`, s.globalImpact())
 }
@@ -1023,6 +1067,10 @@ func (s *Server) folderImpact(f folderRow) func(text string) ([]ruleHit, bool, e
 		hits, err := s.ruleHits(f.ID, f.Name, MetaString(s.db, "global_rules"), text)
 		return hits, false, err
 	}
+}
+
+func (s *Server) folderResync(f folderRow) func(text string) (int, error) {
+	return func(text string) (int, error) { return s.ruleResync(f.ID, MetaString(s.db, "global_rules"), text) }
 }
 
 func (s *Server) saveFolderRules(w http.ResponseWriter, r *http.Request) error {
@@ -1038,11 +1086,11 @@ func (s *Server) previewFolderRules(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	return s.rulesPreview(s.folderImpact(f))(w, r)
+	return s.rulesPreview(s.folderImpact(f), s.folderResync(f))(w, r)
 }
 
 func (s *Server) previewGlobalRules(w http.ResponseWriter, r *http.Request) error {
-	return s.rulesPreview(s.globalImpact())(w, r)
+	return s.rulesPreview(s.globalImpact(), s.globalResync)(w, r)
 }
 
 type deviceRow struct {
