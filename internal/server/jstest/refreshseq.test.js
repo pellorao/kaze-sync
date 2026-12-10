@@ -24,9 +24,9 @@ function setup() {
   const DOMParser = function () { this.parseFromString = (t) => ({ t }); };
   const $ = (sel, root) => (root && root.t !== undefined ? { dataset: {}, childNodes: [root.t] } : null);
   const $$ = (sel) => (sel === "[data-live]" ? [region] : []);
-  const fn = new Function("fetch", "DOMParser", "$", "$$", "document", "location", "main", "notif", "liveURL", "dropStaleTip", "renderTimes", "bulkState", "focusSlot", "pushReload", "refreshHeld", "setTimeout", "flush",
+  const fn = new Function("fetch", "DOMParser", "$", "$$", "document", "location", "main", "notif", "liveURL", "dropStaleTip", "renderTimes", "countdowns", "bulkState", "focusSlot", "pushReload", "refreshHeld", "setTimeout", "flush",
     "let dirty = false; const busy = () => false;\n" + decl + "\n" + body + "\nreturn refresh;");
-  const refresh = fn(fetch, DOMParser, $, $$, { importNode: (n) => n }, { href: "http://h/" }, null, null, "/", () => {}, () => {}, () => {}, () => null, null, () => {}, (f, ms) => timers.push(ms), () => {});
+  const refresh = fn(fetch, DOMParser, $, $$, { importNode: (n) => n }, { href: "http://h/" }, null, null, "/", () => {}, () => {}, () => {}, () => {}, () => null, null, () => {}, (f, ms) => timers.push(ms), () => {});
   return { refresh, pending, drawn, make, timers };
 }
 

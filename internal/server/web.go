@@ -270,6 +270,7 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 		"GET /resources":                    s.resourceJSON,
 		"GET /{$}":                          s.overview,
 		"POST /devices/add":                 s.addDevice,
+		"POST /devices/pending/cancel":      s.cancelPending,
 		"POST /folders/new":                 s.newFolder,
 		"GET /settings":                     s.settings,
 		"POST /settings":                    s.saveSettings,
@@ -627,7 +628,7 @@ func (s *Server) overviewPage(w http.ResponseWriter, r *http.Request, ds *dialog
 	if err != nil {
 		return err
 	}
-	data := map[string]any{"Devices": devs, "Folders": fols, "Notif": nv, "Server": "https://" + r.Host, "Fingerprint": s.Fingerprint,
+	data := map[string]any{"Devices": devs, "Pending": s.pendingRows(), "Folders": fols, "Notif": nv, "Server": "https://" + r.Host, "Fingerprint": s.Fingerprint,
 		"Packages": pkgs, "ServerVersion": version.Version}
 	s.show(w, r, ds, "overview", trOf(r).T("nav.overview"), data)
 	return nil
@@ -638,38 +639,35 @@ var deviceName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 // nameErrLocked checks a device name for enrollment and renaming alike (design 2.5): the pattern, the reserved name of
 // restores, and no other device (self is the device being renamed, 0 for a new one) or pending enrollment code of that
 // name. It returns the HTTP status and message key of the problem, or 0. The caller holds s.mu, which guards the codes.
-func (s *Server) nameErrLocked(name string, self int64) (int, string) {
+func (s *Server) nameErrLocked(name string, self int64) (int, string, []any) {
 	if !deviceName.MatchString(name) {
-		return http.StatusBadRequest, "err.deviceName"
+		return http.StatusBadRequest, "err.deviceName", nil
 	}
 	if strings.EqualFold(name, "web") { // the device name of restores: a device of that name would be bound by the write window
-		return http.StatusBadRequest, "err.deviceReserved"
+		return http.StatusBadRequest, "err.deviceReserved", nil
 	}
 	var n int
 	s.db.QueryRow(`SELECT count(*) FROM devices WHERE name=? AND id<>?`, name, self).Scan(&n)
-	for k, c := range s.codes {
-		if s.now().After(c.expires) {
-			delete(s.codes, k)
-		} else if c.name == name {
-			n++
-		}
-	}
 	if n > 0 {
-		return http.StatusConflict, "err.deviceDup"
+		return http.StatusConflict, "err.deviceDup", nil
 	}
-	return 0, ""
+	if st, pc := s.codeStateLocked(name); st == codeWaiting { // the table has no add (or rename) from here; the message says when it ends
+		return http.StatusConflict, "err.deviceDupPending", []any{"min", minutesLeft(s.now(), pc.expires)}
+	}
+	return 0, "", nil
 }
 
 func (s *Server) addDevice(w http.ResponseWriter, r *http.Request) error {
 	name := strings.TrimSpace(r.FormValue("name"))
 	s.mu.Lock()
-	if status, key := s.nameErrLocked(name, 0); status != 0 {
+	if status, key, kv := s.nameErrLocked(name, 0); status != 0 {
 		s.mu.Unlock()
-		return fieldErr(s.overviewPage, status, "dlg-add-device", "name", key)
+		return fieldErr(s.overviewPage, status, "dlg-add-device", "name", key, kv...)
 	}
 	code := group(randomBase32(12), 4)
 	expires := s.now().Add(codeLife)
 	s.codes[sha(normalizeSecret(code))] = pendingCode{name: name, expires: expires}
+	s.bumpLocked()
 	s.mu.Unlock()
 	return s.overviewPage(w, r, &dialogState{dialog: "dlg-enroll", extra: map[string]any{
 		"Code": code, "CodeName": name, "Expires": expires.Unix(),
@@ -1359,10 +1357,10 @@ func (s *Server) renameDevice(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	s.mu.Lock()
-	status, key := s.nameErrLocked(name, d.ID)
+	status, key, kv := s.nameErrLocked(name, d.ID)
 	s.mu.Unlock()
 	if status != 0 {
-		return fieldErr(s.devicePage, status, "dlg-rename", "name", key)
+		return fieldErr(s.devicePage, status, "dlg-rename", "name", key, kv...)
 	}
 	err = s.configChange(func(tx *sql.Tx) (bool, error) {
 		_, err := tx.Exec(`UPDATE devices SET name=? WHERE id=?`, name, d.ID)

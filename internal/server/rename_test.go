@@ -58,7 +58,7 @@ func TestRenameDevice(t *testing.T) {
 		msg    string
 	}{
 		{"bad name!", 400, "设备名称"}, {"", 400, "设备名称"}, {strings.Repeat("x", 33), 400, "设备名称"},
-		{"WEB", 400, ""}, {"desk", 409, "已有同名设备"}, {"phone", 409, "已有同名设备"},
+		{"WEB", 400, ""}, {"desk", 409, "已有同名设备"}, {"phone", 409, "待注册"},
 	} {
 		st, body := e.post(c, page+"/rename", url.Values{"name": {tc.name}})
 		if st != tc.status || !strings.Contains(body, tc.msg) || !strings.Contains(body, `id="dlg-rename" class="dlg" data-autoopen`) {

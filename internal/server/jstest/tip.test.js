@@ -139,7 +139,7 @@ test("a live update that removed the trigger takes the tip away (finding 2)", ()
 });
 
 test("refresh calls dropStaleTip after it replaced the live regions", () => {
-  assert.match(src, /renderTimes\(cur\);\s*if \(keep\) keep\(\);\s*}\s*dropStaleTip\(\);/);
+  assert.match(src, /renderTimes\(cur\);\s*countdowns\(cur\);\s*if \(keep\) keep\(\);\s*}\s*dropStaleTip\(\);/);
 });
 
 test("the tip is clamped to the visible viewport, which excludes the scrollbar", () => {

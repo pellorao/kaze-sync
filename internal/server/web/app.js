@@ -564,6 +564,7 @@
       cur.replaceChildren(...Array.from(nu.childNodes).map((n) => document.importNode(n, true)));
       $$(".held-grp", cur).forEach(bulkState); // new markup starts with the server's static buttons
       renderTimes(cur);
+      countdowns(cur);
       if (keep) keep();
     }
     dropStaleTip();
@@ -1527,16 +1528,30 @@
     b.lastChild.textContent = rt("js.copied");
     setTimeout(() => { b.lastChild.textContent = old; }, 1500);
   });
-  $$("[data-countdown]").forEach((c) => {
-    const end = +c.dataset.countdown * 1000;
-    const tick = () => {
-      const s = Math.max(0, Math.round((end - Date.now()) / 1000));
-      c.textContent = s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : rt("js.expired");
-      if (!s) clearInterval(t);
-    };
-    const t = setInterval(tick, 1000);
-    tick();
-  });
+  // A countdown that reaches zero inside a pending row (the pending rows of the overview) asks for a refresh a moment
+  // later: the server drops the expired code when it renders the list. At most one such refresh per 10 seconds, so a
+  // clock that runs ahead of the server cannot make a loop.
+  let expiryRefresh = 0;
+  function countdowns(root) {
+    $$("[data-countdown]", root).forEach((c) => {
+      if (c.dataset.on) return;
+      c.dataset.on = "1";
+      const end = +c.dataset.countdown * 1000;
+      const tick = () => {
+        const s = Math.max(0, Math.round((end - Date.now()) / 1000));
+        c.textContent = s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : rt("js.expired");
+        if (s) return;
+        clearInterval(t);
+        if (c.closest("[data-pending]") && Date.now() - expiryRefresh > 10000) {
+          expiryRefresh = Date.now();
+          setTimeout(refresh, 1500);
+        }
+      };
+      const t = setInterval(tick, 1000);
+      tick();
+    });
+  }
+  countdowns(document);
   const toast = $("[data-toast]");
   if (toast) {
     const u = new URL(location.href);

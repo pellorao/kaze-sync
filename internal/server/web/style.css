@@ -130,6 +130,8 @@ tr:hover .more, .more:hover, .more.on { color: var(--fg); background: var(--hove
 .tag.dev { color: var(--fg); background: var(--hover); border-color: transparent; }
 .tag.dev.off { color: var(--muted); background: none; border-color: var(--line); }
 .vline { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+tr.pend .dn { color: var(--muted); }
+tr.pend form { margin: 0; }
 button.tag.upg { cursor: pointer; background: none; font: inherit; font-size: var(--fs-sm); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 button.tag.upg:hover { text-decoration: underline; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: 1px; }

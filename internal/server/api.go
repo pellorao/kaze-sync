@@ -127,9 +127,16 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 	key := sha(normalizeSecret(req.Code))
 	s.mu.Lock()
 	pc, ok := s.codes[key]
-	delete(s.codes, key)
+	st := codeNone
+	if ok && !s.now().After(pc.expires) {
+		st = codeWaiting
+	}
+	if ok {
+		delete(s.codes, key) // used or expired, the code is gone either way; the pending row goes with it
+		s.bumpLocked()
+	}
 	s.mu.Unlock()
-	if !ok || s.now().After(pc.expires) {
+	if _, allowed := codeNext(st, evEnroll); !allowed {
 		s.authFailed(r, "enrollment code")
 		http.Error(w, "invalid or expired code", http.StatusUnauthorized)
 		return
