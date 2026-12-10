@@ -26,3 +26,14 @@ func TestWaitBlobsCmd(t *testing.T) {
 		t.Fatalf("gave up after %v", time.Since(start))
 	}
 }
+
+// The wait succeeds when the files appear while it is looping (the last failed test of the loop must not leak out).
+func TestWaitBlobsCmdAppears(t *testing.T) {
+	dir := t.TempDir()
+	blobs := filepath.Join(dir, "var", "blobs")
+	os.MkdirAll(blobs, 0o755)
+	time.AfterFunc(1200*time.Millisecond, func() { os.WriteFile(filepath.Join(blobs, "a"), nil, 0o644) })
+	if out, err := exec.Command("sh", "-c", waitBlobsCmd(dir, 1, 20)).CombinedOutput(); err != nil {
+		t.Fatalf("files appear later: %v %s", err, out)
+	}
+}
