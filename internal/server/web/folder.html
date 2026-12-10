@@ -40,7 +40,7 @@
 {{range $gi, $_ := .Groups}}<form method="post" action="/folders/{{$.Folder.ID}}/resolve" class="held-grp">
 <button class="sr" tabindex="-1" aria-hidden="true"></button><input type="hidden" name="device" value="{{$.HeldView.DeviceID}}">{{if $.Deleted}}<input type="hidden" name="deleted" value="1">{{end}}<input type="hidden" name="dir" value="{{$.Dir}}"><input type="hidden" name="scope" value="{{.Scope}}"><input type="hidden" name="seen" value="{{$.HeldView.Seen}}"><input type="hidden" name="snap" value="{{.Snap}}">
 <div class="held-h"><span class="mono">/{{.Path}}</span><span class="muted">{{t "held.n" "n" .Total}} · {{heldWhy .Reason .Other}}</span></div>
-{{if and .Total (eq .Decided .Total)}}<p class="note" data-waiting>{{icon "info"}}<span>{{t "dlg.held.groupWaiting" "device" $.HeldView.Device}}</span></p>{{end}}
+{{if and .Total (eq .Decided .Total)}}<p class="note" data-waiting>{{icon "info"}}<span>{{if $.HeldView.Online}}{{t "dlg.held.groupWaiting" "device" $.HeldView.Device}}{{else}}{{t "dlg.held.groupWaitingOffline" "device" $.HeldView.Device}}{{end}}</span></p>{{end}}
 <div class="held-acts"><button class="btn sm" name="action" value="discard"{{if and .Total (eq .Decided .Total)}} disabled{{end}}>{{t "dlg.held.allDiscard"}}</button><button class="btn sm danger" name="action" value="overwrite"{{if and .Total (eq .Decided .Total)}} disabled{{end}} data-confirm="{{t "dlg.held.allOverwriteAsk" "n" .Total}}">{{t "dlg.held.allOverwrite"}}</button>
 <label class="chk"><input type="checkbox" name="save" value="1" checked> {{t "dlg.held.save"}}</label></div>
 <details class="disc"><summary>{{icon "open" "chev"}}{{t "dlg.held.expand"}}</summary>
@@ -49,13 +49,13 @@
 <div class="tscroll"><table class="held-rows"><thead><tr><th scope="col" class="sel"><input type="checkbox" data-selall autocomplete="off" aria-label="{{t "dlg.held.selAll"}}"></th><th scope="col">{{t "ov.name"}}</th><th scope="col">{{t "dlg.held.local"}}</th><th scope="col">{{t "dlg.held.base"}}</th><th scope="col">{{t "dlg.held.server"}}</th><th scope="col">{{t "dlg.held.action"}}</th></tr></thead><tbody>
 {{range .Rows}}<tr{{if .Dir}} class="dir"{{end}}><td class="sel">{{if not .Waiting}}<input type="checkbox" data-sel autocomplete="off" aria-label="{{t "dlg.held.selRow" "path" .Path}}">{{end}}</td>
 {{if .Dir}}<td class="mono"><span class="dn">{{icon "folder"}}{{.Path}}/</span></td><td>{{t "held.n" "n" .N}}</td><td>-</td><td>-</td>
-<td>{{if .Waiting}}<span class="muted">{{t "dlg.held.waiting" "device" $.HeldView.Device}}</span>{{else}}<input type="hidden" name="dr" value="{{.Path}}"><select name="da" aria-label="{{t "dlg.held.action"}}"><option value="">-</option>
+<td>{{if .Waiting}}<span class="muted">{{if $.HeldView.Online}}{{t "dlg.held.waiting" "device" $.HeldView.Device}}{{else}}{{t "dlg.held.waitingOffline" "device" $.HeldView.Device}}{{end}}</span>{{else}}<input type="hidden" name="dr" value="{{.Path}}"><select name="da" aria-label="{{t "dlg.held.action"}}"><option value="">-</option>
 <option value="overwrite">{{t "dlg.held.overwrite"}}</option><option value="discard">{{t "dlg.held.discard"}}</option></select>{{end}}</td></tr>
 {{else}}<td class="mono">{{.Path}}</td>
 <td>{{t (printf "held.kind.%s" .Kind)}}{{if ne .Kind "delete"}} · {{size .Size}} · {{time .Mtime}}{{end}}</td>
 <td class="num">#{{.BaseSeq}}</td>
 <td>{{if not .CurSeq}}<span class="muted">{{t "dlg.held.noEntry"}}</span>{{else}}#{{.CurSeq}} · {{.CurDevice}} · {{time .CurTime}}{{if .CurGone}} · {{t "fo.deleted"}}{{end}} · {{if .Changed}}<span class="cnt warn">{{t "dlg.held.changed" "device" .CurDevice}}</span>{{else}}{{t "dlg.held.same"}}{{end}}{{end}}</td>
-<td>{{if .Waiting}}<span class="muted">{{t "dlg.held.waiting" "device" $.HeldView.Device}}</span>{{else}}<input type="hidden" name="r" value="{{.Field}}"><select name="a" aria-label="{{t "dlg.held.action"}}"><option value="">-</option>
+<td>{{if .Waiting}}<span class="muted">{{if $.HeldView.Online}}{{t "dlg.held.waiting" "device" $.HeldView.Device}}{{else}}{{t "dlg.held.waitingOffline" "device" $.HeldView.Device}}{{end}}</span>{{else}}<input type="hidden" name="r" value="{{.Field}}"><select name="a" aria-label="{{t "dlg.held.action"}}"><option value="">-</option>
 <option value="upload"{{if not .CanUpload}} disabled{{end}}>{{t "dlg.held.upload"}}</option><option value="overwrite">{{t "dlg.held.overwrite"}}</option><option value="discard">{{t "dlg.held.discard"}}</option></select>
 {{if .Note}}<span class="err-msg">{{t (printf "held.note.%s" .Note)}}</span>{{else if not .CanUpload}}<span class="help">{{if eq .Reason "type"}}{{t "dlg.held.whyType"}}{{else}}{{t "dlg.held.whyChanged"}}{{end}}</span>{{end}}{{end}}</td></tr>
 {{end}}{{end}}</tbody></table></div>

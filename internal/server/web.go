@@ -413,7 +413,7 @@ const (
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if s.locked(r) {
-		http.Error(w, "too many failures", http.StatusTooManyRequests)
+		s.render(w, r, http.StatusTooManyRequests, "login", trOf(r).T("title.login"), map[string]any{"Error": trOf(r).T("login.locked")})
 		return
 	}
 	// The listener has no body read timeout (sync uploads are long), so bound the unauthenticated form here.
