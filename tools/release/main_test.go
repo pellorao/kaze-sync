@@ -109,6 +109,7 @@ func TestPruneDist(t *testing.T) {
 
 // The Windows client carries no 32 MiB entropy array (noEntropy): it is committed, and resident once an outside reader
 // touches the image, in an agent whose goal is a working set below 64 MB.
+// Over 100 ms (serial run, about 0.25 s): only a real cross-compile of the Windows client shows the section sizes.
 func TestWindowsClientHasNoEntropyArray(t *testing.T) {
 	source, err := filepath.Abs("../..")
 	if err != nil {
