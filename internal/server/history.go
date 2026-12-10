@@ -51,16 +51,24 @@ var errNoVersion = errors.New("no such version")
 // reach no device (design 4.5 "恢复与排除规则").
 var errExcluded = errors.New("path is covered by the exclusion rules")
 
-// excluder judges the paths of a folder by the rules in force now, the global ones and then the folder's own, the way
-// ruleHits does (case-sensitive). It is the one question every restore asks before it commits a path.
+// ruleJudge judges paths by exclusion rule texts, the global ones and then a folder's own, case-sensitive: Windows
+// devices fold case, but the server deletes and refuses only what the rules name exactly. It is the one place that
+// decides whether a path is excluded: saving rules (ruleHits, ruleResync) and the restores (excluder) ask it. Paths of
+// one directory should be asked together, the answers are cached.
+func ruleJudge(global, own string) func(path string) bool {
+	m, _ := ignore.Compile(append(splitRules(global), splitRules(own)...), false)
+	c := m.Cached()
+	return func(p string) bool { return c.ExcludedPath(p, false) }
+}
+
+// excluder judges the paths of a folder by the rules in force now. It is the one question every restore asks before it
+// commits a path.
 func (s *Server) excluder(folder int64) (func(path string) bool, error) {
 	var own string
 	if err := s.db.QueryRow(`SELECT rules FROM folders WHERE id=?`, folder).Scan(&own); err != nil {
 		return nil, err
 	}
-	m, _ := ignore.Compile(append(splitRules(MetaString(s.db, "global_rules")), splitRules(own)...), false)
-	c := m.Cached() // a restore lists the files of a directory together
-	return func(p string) bool { return c.ExcludedPath(p, false) }, nil
+	return ruleJudge(MetaString(s.db, "global_rules"), own), nil
 }
 
 // restoreError is a restore the commit refused; msg says why.

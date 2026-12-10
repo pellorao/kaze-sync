@@ -9,6 +9,7 @@ Notable changes to kaze-sync are grouped by release below; versions follow `vMAJ
 ### Added
 
 - Folder rename: the folder page's title-row **⋯** menu has **Rename folder…**. The new name follows the new-folder rules and must not clash with another folder. The folder keeps its id, files, version history, device mappings, write control and rules; devices keep syncing with nothing to change. `tools/adminstatus folder-rename -folder F -name NEW` submits the same form from a script.
+- `tools/adminstatus -rules` can remove rule lines (`-remove LINE`, repeatable, matched as whole lines) from a folder's or the global exclusion rules, as the Web UI can by editing the whole text. Like `-add` it is a dry run unless `-apply`, and the preview also prints how many files sync again: files the exclusion had deleted from the server that no rule covers any more, which the devices that kept them upload again.
 
 ### Changed
 

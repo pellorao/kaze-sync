@@ -12,12 +12,14 @@ import (
 	"strings"
 )
 
-// rulesOpts is what -rules was asked to do: append lines to the exclusion rules of one folder (or the global ones).
+// rulesOpts is what -rules was asked to do: remove lines from and append lines to the exclusion rules of one folder
+// (or the global ones).
 type rulesOpts struct {
 	On     bool
 	Folder string // a folder id or name; "" with Global
 	Global bool
 	Add    []string
+	Remove []string
 	Apply  bool
 	Show   bool // print the saved rules; -add is then optional
 }
@@ -31,6 +33,7 @@ func (s *stringList) Set(v string) error { *s = append(*s, v); return nil }
 var (
 	ruleBoxRe   = regexp.MustCompile(`(?s)<textarea class="code" name="rules"[^>]*>(.*?)</textarea>`)
 	hitsCountRe = regexp.MustCompile(`data-hits="(\d+)"`)
+	resyncRe    = regexp.MustCompile(`data-resync="(\d+)"`)
 	hitPathRe   = regexp.MustCompile(`<span class="p">(.*?)</span>`)
 	hitsMoreRe  = regexp.MustCompile(`<div class="more-n">(.*?)</div>`)
 	confirmRe   = regexp.MustCompile(`name="confirm" value="([^"]*)"`)
@@ -75,12 +78,48 @@ func appendRules(text string, add []string) (string, []string) {
 	return strings.Join(lines, "\n"), added
 }
 
+// removeRules drops every line that equals one of rm (as a whole line) and returns the new text, the lines that were
+// dropped and the ones that were not in the text.
+func removeRules(text string, rm []string) (string, []string, []string) {
+	var lines []string
+	if text != "" {
+		lines = strings.Split(text, "\n")
+	}
+	var gone, missing []string
+	for _, r := range rm {
+		r = strings.TrimRight(r, "\r\n")
+		if strings.TrimSpace(r) == "" {
+			continue
+		}
+		var kept []string
+		for _, l := range lines {
+			if l != r {
+				kept = append(kept, l)
+			}
+		}
+		if len(kept) == len(lines) {
+			missing = append(missing, r)
+		} else {
+			gone = append(gone, r)
+		}
+		lines = kept
+	}
+	return strings.Join(lines, "\n"), gone, missing
+}
+
 func (o rulesOpts) validate() error {
+	for _, r := range o.Remove {
+		for _, a := range o.Add {
+			if strings.TrimRight(r, "\r\n") == strings.TrimRight(a, "\r\n") {
+				return fmt.Errorf("the line %q is given to both -add and -remove", r)
+			}
+		}
+	}
 	switch {
 	case o.Global == (o.Folder != ""):
 		return errors.New("-rules needs exactly one of -folder and -global")
-	case len(o.Add) == 0 && !o.Show:
-		return errors.New("-rules needs at least one -add LINE (or -show)")
+	case len(o.Add) == 0 && len(o.Remove) == 0 && !o.Show:
+		return errors.New("-rules needs at least one -add LINE or -remove LINE (or -show)")
 	}
 	return nil
 }
@@ -113,6 +152,7 @@ func folderID(overview, folder string) (string, error) {
 // preview is the server's answer to the dry run of a rule text.
 type rulesPreview struct {
 	Total   int
+	Resync  int // files that sync again under the new rules; -1: the server did not say
 	Paths   []string
 	Summary string
 	Token   string
@@ -125,6 +165,10 @@ func parsePreview(frag string) (rulesPreview, error) {
 		return p, errors.New("the preview answered something unreadable")
 	}
 	p.Total, _ = strconv.Atoi(m[1])
+	p.Resync = -1
+	if r := resyncRe.FindStringSubmatch(frag); r != nil {
+		p.Resync, _ = strconv.Atoi(r[1])
+	}
 	for _, h := range hitPathRe.FindAllStringSubmatch(frag, -1) {
 		p.Paths = append(p.Paths, plain(h[1]))
 	}
@@ -150,10 +194,11 @@ func postForm(c *http.Client, u string, v url.Values) (*http.Response, []byte, e
 	return resp, b, nil
 }
 
-// runRules appends lines to the exclusion rules. It always reads the saved rules, asks the server to preview the new
+// runRules removes and appends lines of the exclusion rules. It always reads the saved rules, asks the server to preview the new
 // text (nothing is stored) and prints the files the save would delete from the server; only with -apply does it send
-// the save, carrying the preview's token, so the server saves only if the same files are still the ones listed.
-// Exit status: 0 done (or nothing to add, or only a preview), 1 the saved rules differ afterwards, 2 refused or
+// the save, carrying the preview's token, so the server saves only if the same files are still the ones listed. Rules
+// taken away delete nothing; the preview says how many files they let sync again.
+// Exit status: 0 done (or nothing to change, or only a preview), 1 the saved rules differ afterwards, 2 refused or
 // unreadable.
 func runRules(c *http.Client, base string, o rulesOpts, w io.Writer) int {
 	say := func(f string, a ...any) { fmt.Fprintf(w, f+"\n", a...) }
@@ -188,14 +233,21 @@ func runRules(c *http.Client, base string, o rulesOpts, w io.Writer) int {
 	if o.Show {
 		say("%s", old)
 	}
-	text, added := appendRules(old, o.Add)
+	text, removed, missing := removeRules(old, o.Remove)
+	text, added := appendRules(text, o.Add)
 	say("%s: %d line(s) saved now", label, len(strings.Split(old, "\n"))-btoi(old == ""))
-	if len(added) == 0 && len(o.Add) == 0 {
+	if len(added) == 0 && len(o.Add) == 0 && len(o.Remove) == 0 {
 		return 0
 	}
-	if len(added) == 0 {
-		say("nothing to add: every given line is already there")
+	for _, m := range missing {
+		say("not in the rules: %s", m)
+	}
+	if len(added) == 0 && len(removed) == 0 {
+		say("nothing to change: every line to add is already there, no line to remove is")
 		return 0
+	}
+	for _, r := range removed {
+		say("  - %s", r)
 	}
 	for _, a := range added {
 		say("  + %s", a)
@@ -220,6 +272,13 @@ func runRules(c *http.Client, base string, o rulesOpts, w io.Writer) int {
 	}
 	if pv.Summary != "" {
 		say("  %s", pv.Summary)
+	}
+	switch {
+	case len(removed) == 0:
+	case pv.Resync < 0:
+		say("the server did not say how many files sync again: check before saving")
+	default:
+		say("files that sync again: %d file(s) the exclusion had deleted from the server and no rule covers now (the devices that kept them upload them; files never uploaded are not counted)", pv.Resync)
 	}
 	if !o.Apply {
 		say("dry run: nothing saved; add -apply to save")

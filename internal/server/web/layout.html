@@ -73,7 +73,7 @@
 <div class="notif-f">{{t "notif.footer"}}</div>{{end}}
 
 
-{{define "hits"}}{{with .}}<div class="preview hits">{{if .Changed}}<div class="preview-h warn" data-changed>{{icon "warn"}}<span>{{t "hits.changed"}}</span></div>{{end}}
+{{define "hits"}}{{with .}}<div class="preview hits"{{if ge .Resync 0}} data-resync="{{.Resync}}"{{end}}>{{if .Changed}}<div class="preview-h warn" data-changed>{{icon "warn"}}<span>{{t "hits.changed"}}</span></div>{{end}}
 {{if .Total}}<div class="preview-h danger" data-hits="{{.Total}}">{{icon "warn"}}<span>{{tm "hits.warn" "n" .Total}}</span></div>
 <input type="text" class="pv-filter mono" data-hits-filter value="{{.Filter}}" placeholder="{{t "js.filter"}}" aria-label="{{t "js.filter"}}" autocomplete="off" spellcheck="false" hidden>
 <ul>{{range .Paths}}<li><span class="p">{{.}}</span></li>{{end}}</ul>

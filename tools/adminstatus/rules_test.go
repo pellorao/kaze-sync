@@ -17,6 +17,7 @@ type fakeRules struct {
 	mu      sync.Mutex
 	rules   string
 	hits    int
+	resync  int // files the preview says sync again; -1: the preview does not say
 	posts   []url.Values
 	saved   int
 	refuse  int  // status the preview answers, 0 for 200
@@ -44,7 +45,11 @@ func (f *fakeRules) handler() http.Handler {
 			http.Error(w, "bad", f.refuse)
 			return
 		}
-		fmt.Fprintf(w, `<div class="preview hits"><div class="preview-h danger" data-hits="%d"></div><ul><li><span class="p">a/b &amp; c</span></li></ul><div class="more-n">%d files</div><input type="hidden" name="confirm" value="tok1"></div>`, f.hits, f.hits)
+		attr := ""
+		if f.resync >= 0 {
+			attr = fmt.Sprintf(` data-resync="%d"`, f.resync)
+		}
+		fmt.Fprintf(w, `<div class="preview hits"%s><div class="preview-h danger" data-hits="%d"></div><ul><li><span class="p">a/b &amp; c</span></li></ul><div class="more-n">%d files</div><input type="hidden" name="confirm" value="tok1"></div>`, attr, f.hits, f.hits)
 	}
 	mux.HandleFunc("POST /folders/7/rules/preview", preview)
 	mux.HandleFunc("POST /rules/preview", preview)
@@ -115,7 +120,7 @@ func TestRulesApply(t *testing.T) {
 
 func TestRulesRefusals(t *testing.T) {
 	f := &fakeRules{rules: "x"}
-	if code, out := runRulesFake(t, f, rulesOpts{On: true, Folder: "projects", Add: []string{"x"}, Apply: true}); code != 0 || !strings.Contains(out, "nothing to add") || len(f.posts) != 0 {
+	if code, out := runRulesFake(t, f, rulesOpts{On: true, Folder: "projects", Add: []string{"x"}, Apply: true}); code != 0 || !strings.Contains(out, "nothing to change") || len(f.posts) != 0 {
 		t.Errorf("duplicate: code %d\n%s", code, out)
 	}
 	f = &fakeRules{rules: "x", refuse: 400}
@@ -133,6 +138,52 @@ func TestRulesRefusals(t *testing.T) {
 		if code, out := runRulesFake(t, &fakeRules{}, o); code != 2 {
 			t.Errorf("%s: code %d\n%s", name, code, out)
 		}
+	}
+}
+
+func TestRemoveRules(t *testing.T) {
+	got, gone, missing := removeRules("a\nb\nc\nb", []string{"b", "x", "c\r\n", "  "})
+	if got != "a" || strings.Join(gone, ",") != "b,c" || strings.Join(missing, ",") != "x" {
+		t.Errorf("%q %v %v", got, gone, missing)
+	}
+}
+
+func TestRulesRemoveDryRun(t *testing.T) {
+	f := &fakeRules{rules: "a\n/old-build/\nc\n", hits: 0, resync: 12}
+	code, out := runRulesFake(t, f, rulesOpts{On: true, Folder: "projects", Remove: []string{"/old-build/"}})
+	if code != 0 || f.saved != 0 || len(f.posts) != 1 || f.posts[0].Get("rules") != "a\nc" {
+		t.Fatalf("code %d posts %v\n%s", code, f.posts, out)
+	}
+	for _, w := range []string{"- /old-build/", "would delete 0 file(s)", "sync again: 12 file(s)", "dry run"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %q in\n%s", w, out)
+		}
+	}
+}
+
+func TestRulesRemoveApply(t *testing.T) {
+	f := &fakeRules{rules: "a\nb\nc", resync: 3}
+	code, out := runRulesFake(t, f, rulesOpts{On: true, Global: true, Remove: []string{"b"}, Add: []string{"d"}, Apply: true})
+	if code != 0 || f.saved != 1 || f.rules != "a\nc\nd" || f.posts[1].Get("confirm") != "tok1" || !strings.Contains(out, "sync again: 3 file(s)") || !strings.Contains(out, "read back") {
+		t.Errorf("code %d rules %q\n%s", code, f.rules, out)
+	}
+}
+
+func TestRulesRemoveRefusals(t *testing.T) {
+	// a line that is not in the rules is reported and, with nothing else to do, nothing is sent
+	f := &fakeRules{rules: "a", resync: 1}
+	code, out := runRulesFake(t, f, rulesOpts{On: true, Folder: "projects", Remove: []string{"zz"}, Apply: true})
+	if code != 0 || len(f.posts) != 0 || f.saved != 0 || !strings.Contains(out, "not in the rules: zz") || !strings.Contains(out, "nothing to change") {
+		t.Errorf("missing line: code %d\n%s", code, out)
+	}
+	// a server that does not report the count is said so, never read as zero
+	f = &fakeRules{rules: "a\nb", resync: -1}
+	if code, out := runRulesFake(t, f, rulesOpts{On: true, Folder: "projects", Remove: []string{"b"}}); code != 0 || !strings.Contains(out, "did not say how many") {
+		t.Errorf("no count: code %d\n%s", code, out)
+	}
+	// the same line in -add and -remove is a mistake
+	if code, out := runRulesFake(t, &fakeRules{rules: "a"}, rulesOpts{On: true, Folder: "projects", Remove: []string{"a"}, Add: []string{"a"}}); code != 2 || !strings.Contains(out, "both -add and -remove") {
+		t.Errorf("both: code %d\n%s", code, out)
 	}
 }
 

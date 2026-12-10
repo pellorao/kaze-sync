@@ -7,8 +7,8 @@
 //	go run ./tools/adminstatus -rename OLD=NEW  # rename a device (design 2.5), then print the state as above
 //	go run ./tools/adminstatus -resolve -folder F -device D (-scope S | -path P) -action discard|overwrite|upload [-save=false] [-yes -approve ID] [-wait 60s]
 //	                                            # decide the changes a device holds (design 2.8.11); a dry run unless -yes
-//	go run ./tools/adminstatus -rules (-folder F | -global) -add LINE [-add LINE ...] [-apply]
-//	                                            # append exclusion rule lines; previews the files the save deletes, saves only with -apply
+//	go run ./tools/adminstatus -rules (-folder F | -global) (-add LINE | -remove LINE) [...] [-apply]
+//	                                            # add or remove exclusion rule lines; previews the files the save deletes or lets sync again, saves only with -apply
 //
 //	go run ./tools/adminstatus VERB [-yes] ...
 //	                                            # the other operations of the web pages, a dry run unless -yes; VERB is one of
@@ -93,10 +93,11 @@ func main() {
 		o      resolveOpts
 		ro     rulesOpts
 	)
-	flag.BoolVar(&ro.On, "rules", false, "append lines to exclusion rules (needs -folder or -global, and -add); a dry run unless -apply")
+	flag.BoolVar(&ro.On, "rules", false, "change exclusion rules (needs -folder or -global, and -add or -remove); a dry run unless -apply")
 	flag.BoolVar(&ro.Global, "global", false, "-rules: the global rules instead of a folder's")
 	flag.BoolVar(&ro.Show, "show", false, "-rules: print the saved rules first (then -add is optional)")
 	flag.Var((*stringList)(&ro.Add), "add", "-rules: a rule line to append (repeatable); lines already there are skipped")
+	flag.Var((*stringList)(&ro.Remove), "remove", "-rules: a rule line to remove, matched as a whole line (repeatable); the preview says how many files sync again")
 	flag.BoolVar(&ro.Apply, "apply", false, "-rules: save the new rules (without it only preview the files the save would delete)")
 	flag.BoolVar(&o.On, "resolve", false, "decide held changes (needs -folder, -device, -action and -scope or -path); a dry run unless -yes")
 	flag.StringVar(&o.Folder, "folder", "", "-resolve and -rules: folder id or name")
