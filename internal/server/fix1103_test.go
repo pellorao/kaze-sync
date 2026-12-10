@@ -95,7 +95,7 @@ func TestHistoryWithoutHTTP(t *testing.T) {
 		t.Fatalf("d/a = %q", got)
 	}
 	e.commit(f, e.op("d/a", 5, "third"))
-	restored, failed, err := e.s.restoreDirAt(f, "d", between)
+	restored, failed, _, err := e.s.restoreDirAt(f, "d", between)
 	if err != nil || restored != 2 || failed != 0 {
 		t.Fatalf("restoreDirAt: %d %d %v", restored, failed, err)
 	}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"kaze-sync/internal/ignore"
 	"kaze-sync/internal/proto"
 )
 
@@ -46,6 +47,22 @@ func (s *Server) versionList(folder int64, file string) ([]versionItem, error) {
 
 var errNoVersion = errors.New("no such version")
 
+// errExcluded refuses the restore of a file that the exclusion rules in force cover: it would stay on the server and
+// reach no device (design 4.5 "恢复与排除规则").
+var errExcluded = errors.New("path is covered by the exclusion rules")
+
+// excluder judges the paths of a folder by the rules in force now, the global ones and then the folder's own, the way
+// ruleHits does (case-sensitive). It is the one question every restore asks before it commits a path.
+func (s *Server) excluder(folder int64) (func(path string) bool, error) {
+	var own string
+	if err := s.db.QueryRow(`SELECT rules FROM folders WHERE id=?`, folder).Scan(&own); err != nil {
+		return nil, err
+	}
+	m, _ := ignore.Compile(append(splitRules(MetaString(s.db, "global_rules")), splitRules(own)...), false)
+	c := m.Cached() // a restore lists the files of a directory together
+	return func(p string) bool { return c.ExcludedPath(p, false) }, nil
+}
+
 // restoreError is a restore the commit refused; msg says why.
 type restoreError struct{ msg string }
 
@@ -63,6 +80,13 @@ func (s *Server) restoreVersion(folder, version int64) (string, error) {
 		return "", errNoVersion
 	} else if err != nil {
 		return "", err
+	}
+	excluded, err := s.excluder(folder)
+	if err != nil {
+		return "", err
+	}
+	if excluded(v.path) {
+		return "", errExcluded
 	}
 	var base int64 // the current seq of the path, or 0 when it has never existed
 	db.QueryRow(`SELECT seq FROM files WHERE path=?`, v.path).Scan(&base)
@@ -168,8 +192,9 @@ func importEnd(db *sql.DB, now int64) (int64, error) {
 // (Import), or to the first record of the path, which is later when the path was created after the import; At is
 // that time, 0 when the time was not moved.
 type restoreNote struct {
-	At     int64
-	Import bool
+	At      int64
+	Import  bool
+	Skipped int // set by restorePreview only: the files the exclusion rules cover, which a restore skips
 }
 
 // historyStart is the state a time before the first record (earliest, at or below the path asked about) is taken
@@ -273,11 +298,16 @@ func (s *Server) restoreTicks(folder int64, p string) (restoreTicks, error) {
 
 // restoreDirAt brings back what a path (a directory, or one file) held at a point in time, as device "web": paths
 // that now hold other content, or were deleted, get the old content; paths created since stay (nothing is deleted).
-// It returns the numbers of restored and refused paths.
-func (s *Server) restoreDirAt(folder int64, p string, at time.Time) (restored, failed int, err error) {
+// A path that the exclusion rules cover is skipped, not restored (design 4.5 "恢复与排除规则"). It returns the
+// numbers of restored and refused paths and the skipped paths.
+func (s *Server) restoreDirAt(folder int64, p string, at time.Time) (restored, failed int, skipped []string, err error) {
 	db, err := s.folderDB(folder)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, nil, err
+	}
+	excluded, err := s.excluder(folder)
+	if err != nil {
+		return 0, 0, nil, err
 	}
 	var ops []proto.Op
 	flush := func() error {
@@ -293,6 +323,10 @@ func (s *Server) restoreDirAt(folder int64, p string, at time.Time) (restored, f
 		return err
 	}
 	_, _, err = restoreDiff(context.Background(), db, p, at, s.now().Unix(), func(v, cur *fileRow, _ bool) error {
+		if excluded(v.path) {
+			skipped = append(skipped, v.path)
+			return nil
+		}
 		e := v.entry()
 		ops = append(ops, proto.Op{Path: v.path, BaseSeq: cur.seq, Hash: e.Hash, Blocks: e.Blocks, Size: v.size, MtimeNs: v.mtimeNs, Exec: v.exec, Link: v.link})
 		if len(ops) == proto.MaxCommitOps {
@@ -303,7 +337,7 @@ func (s *Server) restoreDirAt(folder int64, p string, at time.Time) (restored, f
 	if err == nil && len(ops) > 0 {
 		err = flush()
 	}
-	return restored, failed, err
+	return restored, failed, skipped, err
 }
 
 type previewItem struct {
@@ -313,15 +347,25 @@ type previewItem struct {
 
 // restorePreview runs the query of restoreDirAt without committing: the number of files it would restore (n), how
 // many of them pass the glob filter (match; the filter sees paths relative to p) and the first previewMax of those,
-// in path order; note and none are as for restoreDiff.
+// in path order; note and none are as for restoreDiff. The files the exclusion rules cover are left out of all of
+// these and counted in note.Skipped.
 func (s *Server) restorePreview(ctx context.Context, folder int64, p string, at time.Time, filter string) (n, match int, items []previewItem, note restoreNote, none bool, err error) {
 	db, err := s.folderDB(folder)
 	if err != nil {
 		return 0, 0, nil, restoreNote{}, false, err
 	}
+	excluded, err := s.excluder(folder)
+	if err != nil {
+		return 0, 0, nil, restoreNote{}, false, err
+	}
 	keep := globFilter(filter)
+	skipped := 0
 	first := firstPaths[previewItem]{path: func(i previewItem) string { return i.Path }}
 	note, none, err = restoreDiff(ctx, db, p, at, s.now().Unix(), func(v, _ *fileRow, gone bool) error {
+		if excluded(v.path) {
+			skipped++
+			return nil
+		}
 		n++
 		rel := v.path
 		if p != "" && strings.HasPrefix(rel, p+"/") {
@@ -335,5 +379,6 @@ func (s *Server) restorePreview(ctx context.Context, folder int64, p string, at 
 		}
 		return nil
 	})
+	note.Skipped = skipped
 	return n, match, first.items, note, none, err
 }

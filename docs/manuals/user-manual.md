@@ -711,6 +711,8 @@ For every affected path, a point-in-time restore writes back the version that wa
 
 **Restore and write control.** A restore is always accepted regardless of write control (section 5.1). If the restored range contains an exclusive directory, or a single-writer directory whose current writer wrote less than one time window ago, the dialog shows a note: the restore goes ahead and syncs to every device, and any other device that modifies the range afterward (within the time window for single writer, or any device other than the owner for exclusive) is frozen.
 
+**Restore and exclusion rules.** A file that the exclusion rules in force cover (global rules plus the folder's own, section 7) would stay on the server and never reach any device, so it is not restored. Restoring one such file (a version, a deleted file's last content, or a single file to a point in time) is refused with the message "This file is excluded by the rules; change the rules first, then restore it". A directory or whole-folder restore skips such files one by one, restores the rest, and the banner afterwards lists the skipped paths. Change the rules first, then restore.
+
 ## 12. Export to plain files
 
 While each client computer holds an ordinary directory tree of the folders it maps, the server itself stores content as deduplicated blocks and SQLite databases rather than plain files. If you ever need to extract ordinary files directly from the server—for disaster recovery or to migrate away from kaze-sync—run `kaze-syncd export` on the server as root (since the files under `var/` belong to the `kaze-sync` service user):
