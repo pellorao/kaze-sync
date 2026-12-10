@@ -242,6 +242,9 @@ func (s *Server) poll(w http.ResponseWriter, r *http.Request, d device) {
 		case <-timer.C:
 			writeJSON(w, resp)
 			return
+		case <-s.evDone: // the server is stopping: end the poll like a timeout, the device polls again
+			writeJSON(w, resp)
+			return
 		case <-r.Context().Done():
 			return
 		}

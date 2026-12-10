@@ -6,6 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"kaze-sync/internal/proto"
 )
 
 // After Close the committed data is in meta.db and in the folder databases themselves: a backup of the main files taken
@@ -36,5 +39,30 @@ func TestCloseMergesWALIntoDatabases(t *testing.T) {
 		if st, err := os.Stat(p + "-wal"); err == nil && st.Size() > 0 {
 			t.Errorf("%s-wal still holds %d bytes after Close", filepath.Base(p), st.Size())
 		}
+	}
+}
+
+// A hanging poll ends when the server shuts down: Run's graceful stop waits for it otherwise, and a service
+// manager that kills after its own timeout (procd: 5 seconds) would cut the process off before Close merges the WAL.
+func TestPollEndsWhenTheServerStops(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.s.PollTimeout = time.Minute
+	_, tok := e.enrollDevice("d", "linux")
+	done := make(chan struct{})
+	go func() {
+		e.api(tok, "poll", proto.PollReq{ConfigVersion: metaInt(e.s.db, "config_version")})
+		close(done)
+	}()
+	select {
+	case <-done:
+		t.Fatal("the poll returned at once, so it is not hanging")
+	case <-time.After(300 * time.Millisecond):
+	}
+	e.s.StopEvents()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the poll still hangs after StopEvents")
 	}
 }
