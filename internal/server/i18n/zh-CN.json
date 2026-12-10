@@ -379,7 +379,7 @@
  "dlg.held.changed": "已被 {device} 改过",
  "dlg.held.same": "未变",
  "dlg.held.waiting": "等待 {device} 执行",
- "dlg.held.waitingOffline": "等待 {device} 执行（离线）",
+ "dlg.held.waitingOffline": "等待 {device} 执行 (离线)",
  "dlg.held.groupWaiting": "已发出决定，{device} 稍后执行，此列表会自动更新。",
  "dlg.held.groupWaitingOffline": "已发出决定，{device} 当前离线，上线后执行，此列表会自动更新。",
  "dlg.held.upload": "上传",
