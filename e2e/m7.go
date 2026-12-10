@@ -622,7 +622,7 @@ func (d *driver) upgradePhase() {
 		if err := a.enroll(d.base, code, d.fp); err != nil {
 			return err
 		}
-		fid, err := d.web.newFreeFolder("upg")
+		fid, err := d.web.newFolder("upg")
 		if err != nil {
 			return err
 		}
