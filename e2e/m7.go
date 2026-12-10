@@ -448,9 +448,13 @@ func (m *m4) backup() error {
 	if _, err := d.sh("/etc/init.d/kaze-sync stop"); err != nil {
 		return err
 	}
-	ls, _ := d.vm.SSH("ls -la " + dataDir + "/var")
+	// The stop command may return before the process has exited (procd signals it and goes on): the timeline of the
+	// process and of the -wal sizes goes into the log, then the documented backup waits for the exit (operations.md).
+	timeline, _ := d.vm.SSH(`for i in $(seq 1 40); do p=$(pidof kaze-syncd); echo "up=$(cut -d' ' -f1 /proc/uptime) pid=[$p] wal=$(ls -l ` + dataDir + `/var/meta.db-wal ` + dataDir + `/var/folders/*-wal 2>/dev/null | awk '{print $5}' | tr '\n' ,)"; [ -z "$p" ] && break; sleep 0.25; done`)
+	log.Printf("process and -wal sizes after the stop command returned:\n%s", timeline)
+	ls, _ := d.vm.SSH("ls -la " + dataDir + "/var " + dataDir + "/var/folders")
 	log.Printf("state directory with the service stopped:\n%s", ls)
-	err := d.vm.TarGet(dataDir+"/var", dir, "meta.db", "folders", "tls")
+	err := d.vm.TarGet(dataDir+"/var", dir, "$(cd "+dataDir+"/var && echo meta.db*)", "folders", "tls") // meta.db and its -wal, as the manual says
 	if _, err2 := d.sh("/etc/init.d/kaze-sync start"); err == nil {
 		err = err2
 	}

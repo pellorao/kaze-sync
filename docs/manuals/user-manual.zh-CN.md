@@ -760,7 +760,7 @@ kaze-syncd export DIR [--data DIR] [--folder NAME|ID] [--at "2026-11-02 12:00[:0
 
 ```bash
 systemctl stop kaze-sync                                                          # server
-cd /var/lib/kaze-sync/var && tar cf /backup/meta.tar meta.db folders tls
+cd /var/lib/kaze-sync/var && tar cf /backup/meta.tar meta.db* folders tls              # meta.db* includes its -wal file: do not copy meta.db alone
 systemctl start kaze-sync                                                         # 停机只有几秒钟
 tar cf /backup/blobs.tar blobs
 tar cf /backup/ca.tar -C /var/lib/kaze-sync ca                                     # 仅本地 CA 模式

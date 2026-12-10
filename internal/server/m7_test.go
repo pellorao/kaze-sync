@@ -458,3 +458,34 @@ func keys(m map[string]string) []string {
 	}
 	return k
 }
+
+// An export that writes nothing says why it may be empty, and still succeeds.
+func TestExportNothingGivesAHint(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	data := filepath.Dir(e.s.varDir)
+	var out strings.Builder
+	in := &Installer{Out: &out, Lookup: func(string) (int, int, error) { return 0, 0, os.ErrNotExist }}
+	if err := in.Export(ExportOptions{Data: data, Dir: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "exported 0 files") || !strings.Contains(out.String(), "hint: the database has no folders") {
+		t.Errorf("no folders: %q", out.String())
+	}
+	e.folder("Docs")
+	out.Reset()
+	if err := in.Export(ExportOptions{Data: data, Dir: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "hint: the selected folders hold no files") {
+		t.Errorf("empty folder: %q", out.String())
+	}
+	e.commit(1, e.op("a.txt", 0, "x"))
+	out.Reset()
+	if err := in.Export(ExportOptions{Data: data, Dir: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "hint") {
+		t.Errorf("files exported but a hint: %q", out.String())
+	}
+}

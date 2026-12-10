@@ -87,6 +87,13 @@ func (in *Installer) Export(o ExportOptions) error {
 		in.chownData(o.Data) // the databases opened by root may have left -wal and -shm files behind
 	}
 	in.say("exported %d files to %s", written, o.Dir)
+	if written == 0 && bad == 0 {
+		if len(all) == 0 {
+			in.say("hint: the database has no folders; a restored backup must hold meta.db and its -wal file from the same moment (docs/operations.md, backup and restore)")
+		} else {
+			in.say("hint: the selected folders hold no files at that time; a restored backup must hold the folder databases (var/folders/*.db and their -wal files)")
+		}
+	}
 	if bad > 0 {
 		return fmt.Errorf("%d files could not be exported (see above)", bad)
 	}

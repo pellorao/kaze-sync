@@ -86,7 +86,8 @@ mount | grep /mnt/data                 # 确认已挂载
 
 ```
 /etc/init.d/kaze-sync stop
-cd /mnt/data/kaze-sync/var && tar cf /backup/meta.tar meta.db folders tls     # 停服务后 WAL 已合并
+while pidof kaze-syncd >/dev/null; do sleep 1; done                           # 等进程真的退出, 停止命令不一定等它
+cd /mnt/data/kaze-sync/var && tar cf /backup/meta.tar meta.db* folders tls    # meta.db* 含 -wal, 不能只复制 meta.db
 /etc/init.d/kaze-sync start                                                   # 停机只有几秒钟
 tar cf /backup/blobs.tar blobs                                                # 块写入后不再修改, 可增量复制
 tar cf /backup/ca.tar -C /mnt/data/kaze-sync ca                              # 仅本地 CA 模式
@@ -102,6 +103,8 @@ tar xf /backup/ca.tar    -C /mnt/data/kaze-sync                              # �
 ./kaze-syncd export /tmp/check --data /mnt/data/kaze-sync       # 可选: 先确认数据可读, 见下
 ./kaze-syncd install --data /mnt/data/kaze-sync --new-epoch      # 修正属主, 更换历史标识, 启动服务
 ```
+
+SQLite 把已提交的改动先写进 `meta.db-wal` 和 `folders/<id>.db-wal`, 之后才合并回主文件. 服务正常退出时会合并并清空它们, 但被强行结束 (停止超时, 崩溃, 断电) 时 `-wal` 里还有已提交的数据, 没有它们的备份会丢掉最近的改动, 没有 `-wal` 的还原得到的是旧状态 (最坏是缺少最近建的文件夹, `export` 打印 `exported 0 files` 并给出提示). 所以备份总是把 `meta.db` 与 `folders/` 下的 `-wal` 一起复制, 还原时一起解出, 不要单独删除它们 (`-shm` 可有可无, 服务会重建).
 
 `--new-epoch` 必须在还原备份时使用 (原地回滚到旧备份同样): 还原使服务端的版本号回到过去, 它让各客户端放弃已知的服务端状态并从头读取一次 (设计 5.5). 客户端不需要任何操作; 备份之后在客户端上新增的文件会重新上传; 同一路径上内容与备份不同的文件, 该文件成为待处理改动 (原因 `reset`, 不会丢失), 在 Web UI 的处理框中选上传, 上传并覆盖或丢弃 (设计 2.8.9); 备份之后在客户端上删除的文件会被取回; 内容一致的无变化. 不带该选项时客户端只能发现版本号回退了的文件夹, 其余可能静默不一致. 平时升级执行 `install` 不要带它.
 
