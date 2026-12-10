@@ -26,6 +26,9 @@ const (
 	m7Big       = 600 << 10
 	upgradeFrom = "2ec5ecf" // the last revision before M4 (folder schema 1); its server and client are an old pair
 	jump        = 48 * time.Hour
+	// A directory restore in the Web UI counts as a writer of the restored files (design 2.8): a change of one of
+	// them by a device inside the write window (default 60 s) is held, not synced.
+	restoreHold = 65 * time.Second
 )
 
 // fileInfo is what a tree comparison checks: content, executable bit, modification time in seconds.
@@ -209,7 +212,7 @@ func (m *m4) restoreDir() error {
 func (m *m4) exportAt() error {
 	d := m.d
 	root := m.lroot("m7a")
-	time.Sleep(3 * time.Second)
+	time.Sleep(restoreHold) // the changes below touch files the restore of M7 1 just wrote
 	before, err := treeInfo(root)
 	if err != nil {
 		return err
@@ -581,6 +584,23 @@ func (d *driver) buildOld(rev string) (syncd, syncc string, err error) {
 	return filepath.Join(d.tmp, "kaze-syncd-old"), filepath.Join(d.tmp, "kaze-syncc-old"), nil
 }
 
+// oldFileRow reports whether the folder page of the old server (rows without data-name, name and size in
+// consecutive cells) lists the file with that size.
+func oldFileRow(page, name, size string) bool {
+	return strings.Contains(page, "<td>"+html.EscapeString(name)+"</td><td>"+size+"</td>")
+}
+
+// waitFileOldPage is waitFile for the page of the old server of the upgrade scenario.
+func (d *driver) waitFileOldPage(folder, dir, name, size string, timeout time.Duration) error {
+	return waitFor(name+" in the old folder page", timeout, func() (bool, error) {
+		page, err := d.web.folderPage(folder, "dir="+url.QueryEscape(dir))
+		if err != nil {
+			return false, err
+		}
+		return oldFileRow(page, name, size), fmt.Errorf("no row for %s in %d bytes of page", name, len(page))
+	})
+}
+
 // upgradePhase: an old server and client sync; the new binary is installed over the old one
 // (design 9.3); the data is migrated and intact, and a client of the new version carries on.
 func (d *driver) upgradePhase() {
@@ -639,7 +659,7 @@ func (d *driver) upgradePhase() {
 			return err
 		}
 		for name, dir := range map[string]string{"a.txt": "", "big.bin": "sub"} {
-			if err := d.waitFile(fid, dir, name, map[string]string{"a.txt": "18 B", "big.bin": "700.0 KiB"}[name], 90*time.Second); err != nil {
+			if err := d.waitFileOldPage(fid, dir, name, map[string]string{"a.txt": "18 B", "big.bin": "700.0 KiB"}[name], 90*time.Second); err != nil {
 				return err
 			}
 		}

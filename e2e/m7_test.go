@@ -33,3 +33,13 @@ func TestUpgradePhaseUsesOldServerRoutesOnly(t *testing.T) {
 		t.Fatal("upgradePhase not found")
 	}
 }
+
+func TestOldFileRow(t *testing.T) {
+	page := "<tr>\n<td>a.txt</td><td>18 B</td><td>2026-12-10 21:00:00</td><td>olddev</td>\n<td><a href=\"/folders/3?dir=&amp;file=a.txt\">版本</a></td>\n</tr>"
+	if !oldFileRow(page, "a.txt", "18 B") {
+		t.Fatal("the old page's row is not found")
+	}
+	if oldFileRow(page, "a.txt", "19 B") || oldFileRow(page, "b.txt", "18 B") {
+		t.Fatal("a wrong size or name matches")
+	}
+}

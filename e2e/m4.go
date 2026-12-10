@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -155,7 +156,7 @@ func sameSizes(lroot, wroot string, min int) (bool, error) {
 		return false, fmt.Errorf("%d files on Linux, want at least %d", len(a), min)
 	}
 	if len(a) != len(b) {
-		return false, fmt.Errorf("%d files on Linux, %d on Windows", len(a), len(b))
+		return false, fmt.Errorf("%d files on Linux, %d on Windows%s", len(a), len(b), sideDiff(a, b))
 	}
 	for p, n := range a {
 		if bn, ok := b[p]; !ok || bn != n {
@@ -163,6 +164,25 @@ func sameSizes(lroot, wroot string, min int) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// sideDiff names (at most five each) the paths held by one side only, so a count mismatch tells which files
+// were not applied.
+func sideDiff(a, b map[string]int64) string {
+	list := func(x, y map[string]int64) string {
+		var out []string
+		for p := range x {
+			if _, ok := y[p]; !ok {
+				out = append(out, p)
+			}
+		}
+		sort.Strings(out)
+		if len(out) > 5 {
+			out = out[:5]
+		}
+		return strings.Join(out, ", ")
+	}
+	return fmt.Sprintf("; only on Linux: [%s]; only on Windows: [%s]", list(a, b), list(b, a))
 }
 
 func (m *m4) converge(f string, min int, timeout time.Duration) (time.Duration, error) {
@@ -392,7 +412,7 @@ func (m *m4) restartUpload() error {
 	}
 	data := randomBytes(m4RestartSize)
 	m.put(m.lroot("m4b"), "restart.bin", data)
-	if _, err := d.sh("%s", waitBlobsCmd(dataDir, c0+blocks/4, 120)); err != nil {
+	if _, err := d.sh("%s", waitBlobsCmd(dataDir, c0+blocks/8, 120)); err != nil {
 		return err
 	}
 	if _, err := d.sh("/etc/init.d/kaze-sync restart"); err != nil {
@@ -401,13 +421,14 @@ func (m *m4) restartUpload() error {
 	if err := d.waitHealthz(60 * time.Second); err != nil {
 		return err
 	}
+	// The restart ends the admin session: log in before any early return, or every later Web UI step of the run fails.
+	if err := d.login(); err != nil {
+		return err
+	}
 	stored, _ := d.blobCount()
 	rx0 := d.rxBytes()
 	if stored-c0 >= blocks {
 		return fmt.Errorf("the upload finished before the restart (%d of %d blocks); inconclusive", stored-c0, blocks)
-	}
-	if err := d.login(); err != nil {
-		return err
 	}
 	if err := d.waitFile(m.ids["m4b"], "", "restart.bin", "24.0 MiB", 180*time.Second); err != nil {
 		return err
