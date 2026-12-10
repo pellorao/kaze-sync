@@ -1,12 +1,12 @@
 package main
 
 import (
-	"os"
-	"os/exec"
-	"strings"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 )
 
