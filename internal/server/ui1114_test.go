@@ -2,6 +2,7 @@ package server
 
 import (
 	"io/fs"
+	"net/url"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -123,5 +124,42 @@ func TestAriaDisabledButtonIsNotDimmedByOpacity(t *testing.T) {
 	}
 	if !regexp.MustCompile(`\.btn\[aria-disabled="true"\][^{]*\{[^}]*color:`).Match(css) {
 		t.Error("the aria-disabled button has no colour of its own")
+	}
+}
+
+// The dialogs a POST renders at /devices/add and /folders/new (no GET page there: a reload is a 404) carry data-home, and the
+// close handler of app.js puts the address bar back (devices-add-url).
+func TestDialogHomeScript(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	cmd := exec.Command(node, "--test", "dialoghome.test.js")
+	cmd.Dir = "jstest"
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func TestPostDialogsCarryTheirHome(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.setAdminPassword("pw")
+	c := e.webClient()
+	e.login(c, "pw")
+	_, enroll := e.post(c, "/devices/add", url.Values{"name": {"phone"}})
+	_, bad := e.post(c, "/devices/add", url.Values{"name": {"bad name!"}})
+	for what, body := range map[string]string{"enrollment": enroll, "invalid name": bad} {
+		for _, id := range []string{"dlg-enroll", "dlg-add-device"} {
+			if i := strings.Index(body, `<dialog id="`+id+`"`); i >= 0 {
+				if tag := body[i : i+strings.Index(body[i:], ">")]; !strings.Contains(tag, ` data-home="/"`) {
+					t.Errorf("%s page: %s has no data-home: %s", what, id, tag)
+				}
+			}
+		}
+	}
+	if !strings.Contains(enroll, `id="dlg-enroll"`) || !strings.Contains(bad, `id="dlg-add-device"`) {
+		t.Fatal("the pages did not render their dialogs")
 	}
 }
