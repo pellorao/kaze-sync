@@ -31,3 +31,12 @@ func TestSameSizes(t *testing.T) {
 		t.Fatal("min not honoured")
 	}
 }
+
+func TestSideDiff(t *testing.T) {
+	a := map[string]int64{"x": 1, "only-l": 2}
+	b := map[string]int64{"x": 1, "only-w1": 3, "only-w2": 4}
+	want := "; only on Linux: [only-l]; only on Windows: [only-w1, only-w2]"
+	if got := sideDiff(a, b); got != want {
+		t.Fatalf("got %q", got)
+	}
+}
