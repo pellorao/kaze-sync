@@ -210,7 +210,7 @@ func (m *m4) m5Scenarios() {
 	d := m.d
 	for _, n := range []string{"m5a", "m5b"} {
 		if !d.step("M5 setup: folder "+n, func() error {
-			id, err := d.web.newFolder(n)
+			id, err := d.web.newFreeFolder(n)
 			if err != nil {
 				return err
 			}

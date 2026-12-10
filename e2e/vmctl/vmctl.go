@@ -174,17 +174,23 @@ func pipeTar(send, recv *exec.Cmd) error {
 		return err
 	}
 	// The parent holds the pipe's read end until send.Wait returns, so a receiver that exited early would leave
-	// the sender blocked on a full pipe for good: stop the sender when the receiver is gone.
+	// the sender blocked on a full pipe for good: when the receiver is gone, close the read end (the sender then
+	// ends on a broken pipe) and, when it failed, stop the sender. A receiver that succeeded has the whole archive
+	// (tar stops at its end marker, usually before ssh has exited), so the sender's own exit status does not count:
+	// killing it there made the pipe fail at random.
 	recvDone := make(chan error, 1)
 	go func() {
 		err := recv.Wait()
-		send.Process.Kill() // harmless when the sender has finished
+		pipe.Close()
+		if err != nil {
+			send.Process.Kill()
+		}
 		recvDone <- err
 	}()
 	err1 := send.Wait()
 	err2 := <-recvDone
-	if err1 != nil || err2 != nil {
-		return fmt.Errorf("tar pipe: %v %v: %s %s", err1, err2, e1.String(), e2.String())
+	if err2 == nil {
+		return nil
 	}
-	return nil
+	return fmt.Errorf("tar pipe: %v %v: %s %s", err1, err2, e1.String(), e2.String())
 }

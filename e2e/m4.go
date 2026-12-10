@@ -324,7 +324,7 @@ func (m *m4) setup() error {
 		}
 	}
 	for _, n := range []string{"m4a", "m4b"} {
-		if m.ids[n], err = d.web.newFolder(n); err != nil {
+		if m.ids[n], err = d.web.newFreeFolder(n); err != nil {
 			return err
 		}
 		os.MkdirAll(m.lroot(n), 0o755)
@@ -337,7 +337,7 @@ func (m *m4) setup() error {
 		}
 	}
 	// A folder that cannot be used (non-empty directory, not adopted) must not make the long poll spin.
-	if m.ids["m4x"], err = d.web.newFolder("m4x"); err != nil {
+	if m.ids["m4x"], err = d.web.newFreeFolder("m4x"); err != nil {
 		return err
 	}
 	writeOld(filepath.Join(m.lroot("m4x"), "mine.txt"), []byte("not yours"))
@@ -514,7 +514,7 @@ func (m *m4) moveDir() error {
 
 func (m *m4) thirdMapping() error {
 	d := m.d
-	id, err := d.web.newFolder("m4c")
+	id, err := d.web.newFreeFolder("m4c")
 	if err != nil {
 		return err
 	}
@@ -570,7 +570,7 @@ func (m *m4) firewall() error {
 
 func (m *m4) migration() error {
 	d := m.d
-	id, err := d.web.newFolder("m4d")
+	id, err := d.web.newFreeFolder("m4d")
 	if err != nil {
 		return err
 	}

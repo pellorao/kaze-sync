@@ -103,11 +103,17 @@ func (w *webClient) addDevice(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	m := regexp.MustCompile(`class="code-big">([A-Z2-7-]+)</span>`).FindStringSubmatch(b)
+	return enrollCode(b, name)
+}
+
+// enrollCode reads the code from the answer of /devices/add: the dialog of the current UI, or the plain <code> element
+// of the old server the M7 upgrade scenario starts from.
+func enrollCode(page, name string) (string, error) {
+	m := regexp.MustCompile(`class="code-big">([A-Z2-7-]+)</span>|<code>([A-Z2-7-]+)</code>`).FindStringSubmatch(page)
 	if m == nil {
 		return "", fmt.Errorf("no code in the answer for device %s", name)
 	}
-	return m[1], nil
+	return m[1] + m[2], nil
 }
 
 func (w *webClient) newFolder(name string) (string, error) {
@@ -115,6 +121,18 @@ func (w *webClient) newFolder(name string) (string, error) {
 		return "", err
 	}
 	return w.idOf("folders", name)
+}
+
+// newFreeFolder creates a folder whose root is not under write control: the scenarios write on both sides within
+// seconds, and a new folder is "single" (one writer per time window, design 2.8.2), which holds the second side.
+// The write-control group (wc.go) sets its modes itself and uses newFolder.
+func (w *webClient) newFreeFolder(name string) (string, error) {
+	id, err := w.newFolder(name)
+	if err != nil {
+		return "", err
+	}
+	_, err = w.ok("/folders/"+id+"/writectl", url.Values{"path": {""}, "mode": {"free"}, "device": {""}})
+	return id, err
 }
 
 func (w *webClient) mapFolder(device, folder, path string, adopt bool) error {

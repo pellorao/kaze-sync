@@ -157,3 +157,30 @@ func TestRenderedFolderParsing(t *testing.T) {
 		t.Error("global rules textarea not found")
 	}
 }
+
+// The code is read from the current dialog and from the plain element of the old server (the M7 upgrade scenario).
+func TestEnrollCode(t *testing.T) {
+	for _, page := range []string{
+		`<span class="code-big">K7QF-M2XD-7PLA</span>`,
+		`<p>注册码 <code>K7QF-M2XD-7PLA</code> 15 分钟内有效</p>`,
+	} {
+		if got, err := enrollCode(page, "x"); err != nil || got != "K7QF-M2XD-7PLA" {
+			t.Errorf("%q: got %q, %v", page, got, err)
+		}
+	}
+	if _, err := enrollCode("<p>none</p>", "x"); err == nil {
+		t.Error("a page without a code was accepted")
+	}
+}
+
+// A name the server refuses is listed as an unsynced row: it is not a file on the server.
+func TestAbsentIgnoresUnsyncedRows(t *testing.T) {
+	page := `<tr class="file unsynced" data-kind="unsynced" data-name="a:b.txt"><td>a:b.txt</td></tr>`
+	if row := fileRow(page, "a:b.txt"); row == "" || !strings.Contains(row, `data-kind="unsynced"`) {
+		t.Fatalf("the unsynced row is not found: %q", row)
+	}
+	file := `<tr class="file" data-kind="file" data-name="a.txt"><td>a.txt</td></tr>`
+	if strings.Contains(fileRow(file, "a.txt"), `data-kind="unsynced"`) {
+		t.Fatal("a file row is taken for an unsynced one")
+	}
+}
