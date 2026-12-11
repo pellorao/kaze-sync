@@ -1340,7 +1340,7 @@ kaze-syncc enroll https://sync.example.org:41873 K7QF-M2XD-9PLA --fingerprint sh
 
 ## 10. 语言与依赖
 
-Go 1.27.4 或更高 (以 `go.mod` 的 `go` 行为准, 升级它时同步改这里和手册; 其中 `http.CrossOriginProtection` 自 Go 1.25 起提供). 理由: 在 WSL 中交叉编译即得到 Windows 和 OpenWrt 可用的静态二进制; 标准库覆盖 HTTPS, TLS, 证书生成, SHA-256, `html/template`, `embed`, `log/slog`; Syncthing 在同一领域用 Go 证明了可行; 编译快. Rust 的优势在这里换不来可感知的收益 (瓶颈是磁盘和网络).
+Go 1.27.5 或更高 (以 `go.mod` 的 `go` 行为准, 升级它时同步改这里和手册; 其中 `http.CrossOriginProtection` 自 Go 1.25 起提供). 理由: 在 WSL 中交叉编译即得到 Windows 和 OpenWrt 可用的静态二进制; 标准库覆盖 HTTPS, TLS, 证书生成, SHA-256, `html/template`, `embed`, `log/slog`; Syncthing 在同一领域用 Go 证明了可行; 编译快. Rust 的优势在这里换不来可感知的收益 (瓶颈是磁盘和网络).
 
 依赖 (只列非标准库):
 
