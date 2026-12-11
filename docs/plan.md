@@ -18,7 +18,7 @@
 | M10 | 出错推送由 ntfy 改为只由服务端发的 Web Push (设计 4.3) | 约 +80 净增 (Go 约 +300, 删 ntfy 后) | 手机上收到推送 |
 | 合计 | | 约 5455 | |
 
-依赖关系: M1 已完成, 接口不变. M8 只依赖 M7 (2026-11-04 增加). M9 (2026-11-07 加入) 在 M1 到 M8 之后, 第一个版本等它完成并 dogfood 一周后才发布 (设计 2.8.0 的 D5). M2 起需要设计定稿. M3 的虚拟机由另一项工作构建 (结果另行报告), 端到端场景须在 M4 前就绪. M5 与 M6 互不依赖, 可对调. M10 (2026-11-18 加入) 在 v0.3.5 之后, 以 v0.4.0 发布.
+依赖关系: M1 已完成, 接口不变. M8 只依赖 M7 (2026-11-04 增加). M9 (2026-11-07 加入) 在 M1 到 M8 之后, 第一个版本等它完成并 dogfood 一周后才发布 (已发布, 设计 2.8.0 的 D5). M2 起需要设计定稿. M3 的虚拟机由另一项工作构建 (结果另行报告), 端到端场景须在 M4 前就绪. M5 与 M6 互不依赖, 可对调. M10 (2026-11-18 加入) 在 v0.3.5 之后, 以 v0.4.0 发布.
 
 ## M1: 可先行模块 (约 800 行)
 
@@ -43,7 +43,7 @@
 - 上传 1 GB 文件时杀掉客户端, 重启后只上传尚未到达的块.
 - SQLite: 带非空 `-wal` 的数据库不上传并上报 `in_use`; 旁文件从不上传.
 - 映射到非空且未勾选接管的目录时不上传任何内容; 移走同步根时没有任何删除提交.
-- 安全: 带外部 `Origin` 的 POST 被拒绝; 同一 IP 第 11 次认证失败返回 429; `admin-password` 后旧会话失效且新密码可登录.
+- 安全: 外部 `Origin` 的 POST 与第 11 次认证失败的检查见设计测试清单 (Web UI 与安全); 这里只加 `admin-password` 后旧会话失效且新密码可登录.
 - 证书文件模式: 用测试 CA 签发的证书安装后, 客户端不带指纹注册成功.
 - 本地 CA 模式 (2026-11-05, 单元测试): `install --ca` 生成 CA 与服务端证书 (SAN, 链, 权限, CA 私钥只属 root 且不在 `var/` 下), 续期条件 (临近到期, SAN 变化, CA 更换), 服务读不到 CA 私钥, 不续期, 证书临近到期时报错告警, `server.pem` 被替换后一分钟内重新载入, 模式之间切换, `ca --export` 只含证书; 客户端按 CA 指纹校验: 接受 CA 下的叶证书和续期后的证书, 拒绝其他 CA, 过期叶证书, 非 CA 的固定证书冒充 CA.
 
@@ -194,13 +194,13 @@ M3 内的产品代码 (约 30): 健康检查端点 `/healthz`, `--no-autostart`.
 
 ## 开发与验证方式
 
-- 仓库布局: `cmd/kaze-syncd`, `cmd/kaze-syncc`, `internal/server` (含 `web/` 模板与静态文件), `internal/client` (引擎内核, 扫描, 拉取, agent 循环, `fs`, `place`, `watch`), `internal/ignore`, `internal/blobstore`, `internal/proto` (协议类型, 块大小, 路径规则), `e2e/` (含 `e2e/vm/`). 不预设其他层次.
-- Linux 单元测试: WSL 中 `go test ./...` (差分测试需要 `git`). 开发中按改动范围跑相关的包或用例 (`go test ./internal/server/...`, `-run`); 改了客户端, 协议或共用包时才在交付前再跑一次全量 (客户端的端到端测试最耗时).
+- 仓库布局: `cmd/kaze-syncd`, `cmd/kaze-syncc`, `internal/server` (含 `web/` 模板与静态文件), `internal/client` (引擎内核, 扫描, 拉取, agent 循环, `fs`, `place`, `watch`), `internal/ignore`, `internal/blobstore`, `internal/proto` (协议类型, 块大小, 路径规则), `e2e/` (含 `e2e/vm/`), `tools/` (`adminstatus`, `fontsubset`, `pubcheck`, `release`, `statecopy`). 不预设其他层次.
+- Linux 单元测试: WSL 中 `go test ./...` (差分测试需要 `git`). 开发中按改动范围跑相关的包或用例 (`go test ./internal/server/...`, `-run`); 改了客户端, 协议或共用包时才在交付前再跑一次全量 (里程碑中途的分步交付也一样; 只有提交可以等相关测试, 见本节最后一条) (客户端的端到端测试最耗时).
 - 全量测试的资源量 (2026-11-07 在 WSL 实测, `TMPDIR=/tmp` 即 tmpfs): `go test ./... -count=1` 对块设备共写约 34 MB (`internal/client` 约 29 MB, `internal/server` 约 2 MB, 其余各包不足 1 MB), 另有约 7 MB 换出到 swap; `t.TempDir` 在 tmpfs 上, 峰值约 0.35 GB. 内存: 修复前 `internal/client` 的 `TestCrashAtEveryCall` (当时的全规模设置) 单进程 RSS 峰值约 10.3 GB, `TestSimulation` (1000 seed) 约 4.5 GB, 原因是 `testing` 把已执行的 `t.Cleanup` 闭包留在子测试的清理列表里, 闭包经服务端时钟 (`sim.srvNow`) 钉住整个模拟, 并行子测试结束后模拟 (含每次重新解析的 HTML 模板和内存文件系统) 一直不释放; 现在清理闭包用 `cleanupOnce` 注册 (执行后放手), 两者峰值分别约 0.40 GB 和 0.37 GB, 耗时不变 (约 1 分 50 秒和 1 分 6 秒, 32 线程). 新测试里注册会捕获模拟或环境的清理时用 `cleanupOnce`, 不直接用 `t.Cleanup`. `TMPDIR` 不放在 `/home` 下 (`TestInstallOnOtherLinux` 需要 ProtectHome 生效, 且会把 tmpfs 上的写入变成真实写盘).
 - Windows 单元测试: 在 WSL 中 `GOOS=windows go test -c -o <Windows 磁盘上的目录>/x.test.exe ./internal/...`, 再经互操作运行, 使其临时目录位于 NTFS. 可执行文件不受 PowerShell 执行策略限制.
 - 服务端二进制: `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ./cmd/kaze-syncd`.
 - 端到端: `go run ./e2e -config <path>`.
-- 默认 `go test` 里仿真与崩溃点扫描是缩小规模 (16 个种子 x 60 步, 崩溃点 1 个脚本 x 8 步); 设计要求的全规模 (1000 种子, 数百步) 用深度运行: `SIM_SEEDS=1000 SIM_STEPS=300 SIM_SCRIPTS=5 SIM_CRASH_STEPS=70 go test ./internal/client -count=1` (约 2800 CPU 秒, 不与其他测试同时跑), 每个里程碑结束, 发版前和每周测试清理时各跑一次. 上一条的内存与耗时数字是缩小规模之前的实测.
+- 默认 `go test` 里仿真与崩溃点扫描是缩小规模 (16 个种子 x 60 步, 崩溃点 1 个脚本 x 8 步); 设计要求的全规模 (1000 种子, 数百步) 用深度运行: `SIM_SEEDS=1000 SIM_STEPS=300 SIM_SCRIPTS=5 SIM_CRASH_STEPS=70 go test ./internal/client -count=1` (约 2800 CPU 秒, 不与其他测试同时跑), 每个里程碑结束, 发版前和每周测试清理时各跑一次. “全量测试的资源量”一条的内存与耗时数字是缩小规模之前的实测.
 - 单端范围的有界穷举 `TestModelCheckSingleWriter` (`internal/client/sim_mc_test.go`, 2 台设备 x 1 个单端范围, 每个脚本的每个 HTTP 请求前后各崩溃一次) 默认每台 1 步 (54 个脚本, 不到 1 秒); 深度运行 `MC_STEPS=2` (1834 个脚本) 与 `MC_STEPS=3` (约 15.5 万个脚本, 单进程会超过 go test 默认的 10 分钟超时, 要加 `-timeout` 或用 `MC_SHARD=i/n` 分到 n 个进程并行; 进程内固定 4 个 worker, 更多只会争 SQLite 的锁), 在上一条的同样时机跑. 每台 4 步约 1500 万个脚本, 在真实代码上跑不完.
 - 每个里程碑结束时: 全量单元与模拟测试全绿, 端到端场景通过, 提交一次 (里程碑内的分步可小步提交, 提交前先跑相关测试; 全量测试与端到端留到里程碑完成时).
 
