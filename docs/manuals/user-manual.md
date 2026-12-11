@@ -1000,7 +1000,7 @@ For the engineering reasons behind each of these choices, see [`docs/design.md`]
 
 ## Appendix A: Building from source
 
-If your client runs on a CPU architecture that has no prebuilt package on [GitHub Releases](https://github.com/pellorao/kaze-sync/releases), or if you prefer to compile the binaries yourself, you can build them from source on any machine with Go installed (use the version specified in `go.mod`, currently 1.27.4). The resulting binaries are statically linked and have no external dependencies, so you can build them on your workstation and copy them to your server and clients:
+If your client runs on a CPU architecture that has no prebuilt package on [GitHub Releases](https://github.com/pellorao/kaze-sync/releases), or if you prefer to compile the binaries yourself, you can build them from source on any machine with Go installed (use the version specified in `go.mod`, currently 1.27.5). The resulting binaries are statically linked and have no external dependencies, so you can build them on your workstation and copy them to your server and clients:
 
 ```bash
 CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -o kaze-syncd ./cmd/kaze-syncd
