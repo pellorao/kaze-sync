@@ -60,11 +60,14 @@ func gcMemoryLimitPaths(membership, root string) []string {
 	return paths
 }
 
-// gcMemoryBudget is computed once at startup. Missing or unlimited cgroups do
-// not constrain MemTotal; unreadable physical memory keeps the 64 MiB fallback.
+// gcMemoryBudget is computed once at startup: 1/32 of the smaller of physical
+// memory and the cgroup limit, at least 16 MiB (512 MB machine: 16 MiB, about
+// 520 thousand references per pass). The array is most of the extra memory of a
+// GC, so a small budget trades more scans for a low peak. Missing or unlimited
+// cgroups do not constrain MemTotal; unreadable physical memory keeps the 16 MiB floor.
 // Paths are arguments so tests never depend on the host's memory or cgroups.
 func gcMemoryBudget(meminfo string, limits ...string) int64 {
-	const floor = 64 << 20
+	const floor = 16 << 20
 	total := readMemTotal(meminfo)
 	if total == 0 {
 		return floor
@@ -74,8 +77,7 @@ func gcMemoryBudget(meminfo string, limits ...string) int64 {
 			total = min(total, limit)
 		}
 	}
-	// Divide before multiplying to avoid overflow, preserving floor(total*3/8).
-	return max(floor, total/8*3+total%8*3/8)
+	return max(floor, total/32)
 }
 
 func readMemTotal(path string) int64 {
