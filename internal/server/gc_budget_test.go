@@ -120,8 +120,8 @@ func TestGCMemoryLimitPaths(t *testing.T) {
 		}
 	}
 	paths := gcMemoryLimitPaths(memoryFile(t, "cgroup", "0::/parent/child\n"), root)
-	if got := gcMemoryBudget(memoryFile(t, "meminfo", "MemTotal: 1048576 kB\n"), paths...); got != 192<<20 {
-		t.Fatalf("inherited budget = %d, want %d", got, 192<<20)
+	if got := gcMemoryBudget(memoryFile(t, "meminfo", "MemTotal: 1048576 kB\n"), paths...); got != 16<<20 {
+		t.Fatalf("inherited budget = %d, want %d", got, 16<<20)
 	}
 }
 
@@ -131,24 +131,25 @@ func TestGCMemoryBudget(t *testing.T) {
 		name, meminfo, v2, v1 string
 		want                  int64
 	}{
-		{"512MB", "MemTotal: 524288 kB\n", "", "", 192 << 20},
-		{"256MB", "MemTotal: 262144 kB\n", "", "", 96 << 20},
-		{"1GB", "MemTotal: 1048576 kB\n", "", "", 384 << 20},
-		{"floor", "MemTotal: 131072 kB\n", "", "", 64 << 20},
-		{"v2 smaller", "MemTotal: 1048576 kB\n", "536870912", "", 192 << 20},
-		{"v1 smaller", "MemTotal: 1048576 kB\n", "", "268435456", 96 << 20},
-		{"host smaller", "MemTotal: 524288 kB\n", "1073741824", "", 192 << 20},
-		{"both limits", "MemTotal: 1048576 kB\n", "536870912", "268435456", 96 << 20},
-		{"max", "MemTotal: 524288 kB\n", "max", "", 192 << 20},
-		{"max with v1", "MemTotal: 1048576 kB\n", "max", "536870912", 192 << 20},
-		{"v1 unlimited", "MemTotal: 524288 kB\n", "", "9223372036854771712", 192 << 20},
-		{"limit floor", "MemTotal: 1048576 kB\n", "67108864", "", 64 << 20},
-		{"zero limit floor", "MemTotal: 1048576 kB\n", "0", "", 64 << 20},
-		{"odd bytes", "MemTotal: 1048576 kB\n", "268435459", "", 100663297},
-		{"all missing", "", "", "", 64 << 20},
-		{"meminfo missing", "", "536870912", "", 64 << 20},
-		{"meminfo invalid", "MemTotal: invalid kB\n", "536870912", "", 64 << 20},
-		{"limits invalid", "MemTotal: 524288 kB\n", "invalid", "-1", 192 << 20},
+		{"512MB", "MemTotal: 524288 kB\n", "", "", 16 << 20},
+		{"256MB", "MemTotal: 262144 kB\n", "", "", 16 << 20},
+		{"1GB", "MemTotal: 1048576 kB\n", "", "", 32 << 20},
+		{"2GB", "MemTotal: 2097152 kB\n", "", "", 64 << 20},
+		{"floor", "MemTotal: 131072 kB\n", "", "", 16 << 20},
+		{"v2 smaller", "MemTotal: 1048576 kB\n", "536870912", "", 16 << 20},
+		{"v1 smaller", "MemTotal: 1048576 kB\n", "", "268435456", 16 << 20},
+		{"host smaller", "MemTotal: 524288 kB\n", "1073741824", "", 16 << 20},
+		{"both limits", "MemTotal: 1048576 kB\n", "536870912", "268435456", 16 << 20},
+		{"max", "MemTotal: 524288 kB\n", "max", "", 16 << 20},
+		{"max with v1", "MemTotal: 1048576 kB\n", "max", "536870912", 16 << 20},
+		{"v1 unlimited", "MemTotal: 524288 kB\n", "", "9223372036854771712", 16 << 20},
+		{"limit floor", "MemTotal: 1048576 kB\n", "67108864", "", 16 << 20},
+		{"zero limit floor", "MemTotal: 1048576 kB\n", "0", "", 16 << 20},
+		{"odd bytes", "MemTotal: 4194304 kB\n", "2147483679", "", 67108864},
+		{"all missing", "", "", "", 16 << 20},
+		{"meminfo missing", "", "536870912", "", 16 << 20},
+		{"meminfo invalid", "MemTotal: invalid kB\n", "536870912", "", 16 << 20},
+		{"limits invalid", "MemTotal: 524288 kB\n", "invalid", "-1", 16 << 20},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			paths := [3]string{}
@@ -210,5 +211,14 @@ func TestGCMemoryLimitPathsTerminates(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("gcMemoryLimitPaths does not terminate")
+	}
+}
+
+// The measured production load (1.442 million references) fits a 512 MB machine's budget in three passes.
+func TestGCPassesOnSmallMachine(t *testing.T) {
+	t.Parallel()
+	budget := gcMemoryBudget(memoryFile(t, "meminfo", "MemTotal: 524288 kB\n"))
+	if got := gcPasses(1442000, budget); got != 3 {
+		t.Fatalf("passes = %d, want 3", got)
 	}
 }

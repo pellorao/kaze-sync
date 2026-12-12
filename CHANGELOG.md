@@ -14,6 +14,8 @@ Notable changes to kaze-sync are grouped by release below; versions follow `MAJO
 
 ### Changed
 
+- The server's garbage-collection reference-array budget is now 1/32 of the smaller of physical memory and the cgroup memory limit, at least 16 MB (it was 3/8, at least 64 MB). A 512 MB machine gets 16 MB, about 520,000 references per pass, so a data set of 1.4 million references is collected in three passes and the extra memory of a run drops from about 46 MB to about 16 MB; the cost is more scans of the block lists, and the same blocks are removed. The manual's "Memory sizing" table is updated.
+
 - Restoring a file that the exclusion rules in force cover is refused instead of leaving a file on the server that no device receives: one file (a version, a deleted file's last content, a single file to a point in time) is refused with "change the rules first, then restore it"; a directory or folder restore skips such files one by one and lists them afterwards. `tools/adminstatus restore` prints the same list.
 
 ### Fixed
