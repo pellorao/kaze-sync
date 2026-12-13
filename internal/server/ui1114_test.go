@@ -163,3 +163,17 @@ func TestPostDialogsCarryTheirHome(t *testing.T) {
 		t.Fatal("the pages did not render their dialogs")
 	}
 }
+
+// A countdown that reaches zero shows "Expired" for the whole sentence, not "Expired left" (pending-expired-text).
+func TestCountdownScript(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	cmd := exec.Command(node, "--test", "countdown.test.js")
+	cmd.Dir = "jstest"
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
