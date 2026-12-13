@@ -1539,9 +1539,9 @@
       const end = +c.dataset.countdown * 1000;
       const tick = () => {
         const s = Math.max(0, Math.round((end - Date.now()) / 1000));
-        c.textContent = s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : rt("js.expired");
-        if (s) return;
+        if (s) { c.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; return; }
         clearInterval(t);
+        c.parentElement.textContent = rt("js.expired"); // the whole sentence ("{time} left"), not "Expired left"
         if (c.closest("[data-pending]") && Date.now() - expiryRefresh > 10000) {
           expiryRefresh = Date.now();
           setTimeout(refresh, 1500);
