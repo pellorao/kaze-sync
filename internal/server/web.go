@@ -765,9 +765,14 @@ func (s *Server) saveTimeZone(w http.ResponseWriter, r *http.Request) error {
 // maxRulesText bounds a rule set: every device receives it with its configuration.
 const maxRulesText = 64 << 10
 
-// ruleLines splits the text of a rule box the way saveRules and the validation take it.
+// normRules is the text of a rule box with CRLF turned into LF and trailing newlines dropped.
+func normRules(text string) string {
+	return strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+}
+
+// ruleLines splits the text of a rule box into lines the way the validation takes it.
 func ruleLines(text string) []string {
-	return strings.Split(strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), "\n"), "\n")
+	return strings.Split(normRules(text), "\n")
 }
 
 // ruleHit is a live file on the server that exclusion rules cover.
@@ -960,7 +965,7 @@ func (s *Server) saveRules(w http.ResponseWriter, r *http.Request, page pageFn, 
 
 // ruleText is the text of a rule box in a request, as saveRules and the preview take it.
 func ruleText(r *http.Request) string {
-	return strings.TrimRight(strings.ReplaceAll(r.FormValue("rules"), "\r\n", "\n"), "\n")
+	return normRules(r.FormValue("rules"))
 }
 
 // rulesPreview answers the rule boxes when the person asks to preview: the files on the server that the text in the
