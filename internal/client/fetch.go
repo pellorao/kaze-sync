@@ -280,10 +280,7 @@ func (r *blockReader) load(i int) error {
 	if r.pbuf == nil {
 		r.pbuf = make([]byte, min(proto.BlockSize, r.e.Size)) // a longer block from the server is refused by ReadBlock
 	}
-	got, data, err := proto.ReadBlock(r.body, r.pbuf)
-	if err == nil && (got != h || len(data) != n) {
-		err = fmt.Errorf("server sent block %s (%d bytes), want %s (%d)", got, len(data), h, n)
-	}
+	data, err := readBlockWant(r.body, r.pbuf, h, n)
 	if err != nil {
 		return remoteError{err}
 	}
@@ -348,6 +345,15 @@ func (r *blockReader) plan(i, end int) []proto.Hash {
 	return want
 }
 
+// readBlockWant reads one block from r into buf and checks that it is the block with hash h and n bytes.
+func readBlockWant(r io.Reader, buf []byte, h proto.Hash, n int) ([]byte, error) {
+	got, data, err := proto.ReadBlock(r, buf)
+	if err == nil && (got != h || len(data) != n) {
+		err = fmt.Errorf("server sent block %s (%d bytes), want %s (%d)", got, len(data), h, n)
+	}
+	return data, err
+}
+
 // linkTarget reads the target of the link entry e from the server: its content is one block of at most
 // MaxLinkTarget bytes, which hashes to the whole-file hash.
 func (f *Folder) linkTarget(ctx context.Context, e *proto.Entry) (string, error) {
@@ -359,10 +365,7 @@ func (f *Folder) linkTarget(ctx context.Context, e *proto.Entry) (string, error)
 		return "", remoteError{err}
 	}
 	defer body.Close()
-	got, data, err := proto.ReadBlock(body, make([]byte, proto.BlockSize))
-	if err == nil && (got != *e.Hash || int64(len(data)) != e.Size) {
-		err = fmt.Errorf("server sent block %s (%d bytes), want %s (%d)", got, len(data), e.Hash, e.Size)
-	}
+	data, err := readBlockWant(body, make([]byte, proto.BlockSize), *e.Hash, int(e.Size))
 	if err != nil {
 		return "", remoteError{err}
 	}

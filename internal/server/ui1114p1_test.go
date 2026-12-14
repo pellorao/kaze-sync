@@ -60,15 +60,7 @@ func TestDeleteMappingConfirmNamesFolderAndPath(t *testing.T) {
 
 func TestDeleteMappingScript(t *testing.T) {
 	t.Parallel()
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node is not installed")
-	}
-	cmd := exec.Command(node, "--test", "delmap.test.js")
-	cmd.Dir = "jstest"
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	runJSTest(t, "delmap.test.js")
 }
 
 // At 640px and below the path moves under the folder name, so the table has no wide column and the row menu stays on

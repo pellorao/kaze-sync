@@ -41,7 +41,8 @@ var (
 	errLinkTarget = errors.New("symbolic link target is empty or longer than 4096 bytes: not synced")
 )
 
-// Folder is the engine for one mapped folder. It has no timers or goroutines:
+// Folder is the engine for one mapped folder. It has no timers and no goroutines
+// that outlive a call (hashFiles runs a bounded pool inside a Scan, design 5.2):
 // callers drive it by calling Scan.
 type Folder struct {
 	ID      int64

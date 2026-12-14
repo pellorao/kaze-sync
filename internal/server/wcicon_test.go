@@ -4,7 +4,6 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -208,13 +207,5 @@ func TestIconsShareOneStyle(t *testing.T) {
 // test is skipped where node is not installed.
 func TestTipBoxScript(t *testing.T) {
 	t.Parallel()
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node is not installed")
-	}
-	cmd := exec.Command(node, "--test", "tip.test.js")
-	cmd.Dir = "jstest"
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	runJSTest(t, "tip.test.js")
 }

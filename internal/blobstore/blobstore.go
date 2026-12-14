@@ -255,11 +255,14 @@ func (s *Store) SweepBlobs(lo, hi int, keep func(Hash) bool, minAge time.Duratio
 			if d.IsDir() {
 				return nil
 			}
+			if h, perr := ParseHash(d.Name()); perr != nil || keep(h) { // before Info: a referenced blob needs no stat
+				return nil
+			}
 			fi, err := d.Info()
 			if err != nil {
 				return err
 			}
-			if h, perr := ParseHash(d.Name()); perr != nil || now.Sub(fi.ModTime()) <= minAge || keep(h) {
+			if now.Sub(fi.ModTime()) <= minAge {
 				return nil
 			}
 			s.mu.Lock() // look again: a Put or Use may have renewed the blob since it was judged
