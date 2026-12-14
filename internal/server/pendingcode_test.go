@@ -148,3 +148,9 @@ func TestCodeTableMatchesHandlers(t *testing.T) {
 		}
 	}
 }
+
+// A countdown that reaches zero shows "Expired" for the whole sentence, not "Expired left".
+func TestCountdownScript(t *testing.T) {
+	t.Parallel()
+	runJSTest(t, "countdown.test.js")
+}

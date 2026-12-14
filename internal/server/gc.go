@@ -206,8 +206,11 @@ func sweepPasses(sources []refSource, budget int64, sweep func(lo, hi int, refer
 	}
 	k := gcPasses(total, budget)
 	// One array serves every pass. Its size is the widest range of first bytes (ceil(256/k) prefixes of
-	// total/256 each, hashes being uniform); collectRefs grows it in the rare case it is short.
-	refs := make([]proto.Hash, 0, min(total, total/256*int64((256+k-1)/k)+1024))
+	// total/256 each, hashes being uniform) plus 1/16 for the spread: the array holds references, and
+	// copies of one block share a prefix, so a pass varies by more than sqrt(count). collectRefs grows
+	// it in the rare case it is still short.
+	widest := total / 256 * int64((256+k-1)/k)
+	refs := make([]proto.Hash, 0, min(total, widest+widest/16+1024))
 	for p := 0; p < k; p++ {
 		lo, hi := p*256/k, (p+1)*256/k
 		var err error

@@ -3,7 +3,6 @@ package server
 import (
 	"io/fs"
 	"net/url"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -14,30 +13,14 @@ import (
 // node's built-in runner, like the tip box.
 func TestDialogScript(t *testing.T) {
 	t.Parallel()
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node is not installed")
-	}
-	cmd := exec.Command(node, "--test", "dialog.test.js")
-	cmd.Dir = "jstest"
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	runJSTest(t, "dialog.test.js")
 }
 
 // Keyboard focus around the notification panel (notif-focus): a cancelled leave question and the error buttons that open the
 // panel; the behaviour is tested with node's built-in runner, like the dialogs.
 func TestNotifFocusScript(t *testing.T) {
 	t.Parallel()
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node is not installed")
-	}
-	cmd := exec.Command(node, "--test", "notiffocus.test.js")
-	cmd.Dir = "jstest"
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	runJSTest(t, "notiffocus.test.js")
 }
 
 // A folder name in the overview wraps (a long one is cut anywhere) but never shrinks below about eight characters: a short
@@ -131,15 +114,7 @@ func TestAriaDisabledButtonIsNotDimmedByOpacity(t *testing.T) {
 // close handler of app.js puts the address bar back (devices-add-url).
 func TestDialogHomeScript(t *testing.T) {
 	t.Parallel()
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node is not installed")
-	}
-	cmd := exec.Command(node, "--test", "dialoghome.test.js")
-	cmd.Dir = "jstest"
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	runJSTest(t, "dialoghome.test.js")
 }
 
 func TestPostDialogsCarryTheirHome(t *testing.T) {
@@ -161,19 +136,5 @@ func TestPostDialogsCarryTheirHome(t *testing.T) {
 	}
 	if !strings.Contains(enroll, `id="dlg-enroll"`) || !strings.Contains(bad, `id="dlg-add-device"`) {
 		t.Fatal("the pages did not render their dialogs")
-	}
-}
-
-// A countdown that reaches zero shows "Expired" for the whole sentence, not "Expired left" (pending-expired-text).
-func TestCountdownScript(t *testing.T) {
-	t.Parallel()
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node is not installed")
-	}
-	cmd := exec.Command(node, "--test", "countdown.test.js")
-	cmd.Dir = "jstest"
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
 	}
 }

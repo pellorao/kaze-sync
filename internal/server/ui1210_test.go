@@ -3,7 +3,6 @@ package server
 import (
 	"net/http"
 	"net/url"
-	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -49,15 +48,7 @@ func TestWcAckFormAsksForBack(t *testing.T) {
 
 func TestBackScript(t *testing.T) {
 	t.Parallel()
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node is not installed")
-	}
-	cmd := exec.Command(node, "--test", "back.test.js")
-	cmd.Dir = "jstest"
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	runJSTest(t, "back.test.js")
 }
 
 // A locked address gets the login page (in the language of the browser) with 429, not a bare English line.
