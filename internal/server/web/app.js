@@ -1524,9 +1524,10 @@
       getSelection().addRange(r);
       document.execCommand("copy");
     }
-    const old = b.lastChild.textContent;
+    if (!("copyOld" in b.dataset)) b.dataset.copyOld = b.lastChild.textContent; // a second click inside the 1.5 s keeps the first label
     b.lastChild.textContent = rt("js.copied");
-    setTimeout(() => { b.lastChild.textContent = old; }, 1500);
+    clearTimeout(b.copyTimer);
+    b.copyTimer = setTimeout(() => { b.lastChild.textContent = b.dataset.copyOld; delete b.dataset.copyOld; }, 1500);
   });
   // A countdown that reaches zero inside a pending row (the pending rows of the overview) asks for a refresh a moment
   // later: the server drops the expired code when it renders the list. At most one such refresh per 10 seconds, so a

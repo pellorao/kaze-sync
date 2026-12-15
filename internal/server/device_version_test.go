@@ -102,6 +102,9 @@ func TestDevicePagesShowReleaseVersion(t *testing.T) {
 				if strings.Contains(w.Body.String(), warning) != tc.old {
 					t.Errorf("%s %s %s: unexpected upgrade warning", tc.name, lang.Code, path)
 				}
+				if path != "/" && tc.old && !strings.Contains(w.Body.String(), dictOf(lang.Code)["dev.configUnknown"]) {
+					t.Errorf("%s %s %s: a refused device must show its configuration as unknown", tc.name, lang.Code, path)
+				}
 				if strings.Contains(w.Body.String(), `<span class="num">6</span>`) || strings.Contains(w.Body.String(), `st-err">1`) {
 					t.Errorf("%s %s %s: protocol version is visible", tc.name, lang.Code, path)
 				}
