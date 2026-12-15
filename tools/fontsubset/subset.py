@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rebuilds the Web UI fonts (internal/server/web/fonts/*.woff2, web/fonts.css and coverage/*.txt).
 
-Usage: .tmp/fontvenv/bin/python tools/fontsubset/subset.py [downloads-dir]
+Usage: .tmp/fontvenv/bin/python tools/fontsubset/subset.py [downloads-dir (default .tmp/fontsrc in the repository)]
 
 Needs fonttools and brotli (uv venv .tmp/fontvenv; uv pip install --python .tmp/fontvenv/bin/python fonttools brotli). Sources (see
 internal/server/web/fonts/SOURCE.md): Adobe Source Sans 3 (VF, renamed Kaze Sans), Adobe Source Han Sans (SubsetOTF, per region,
@@ -11,14 +11,14 @@ SemiBold) for the headings, JetBrains Mono 2.304. Every language's CJK face hold
 The faces of Adobe's Source family carry the Reserved Font Name "Source" (OFL 1.1 clause 3), so every subset is shipped
 under a Kaze name (see rename_family and rename_han).
 """
-import io, os, re, sys, zipfile
+import io, re, sys, zipfile
 from pathlib import Path
 from fontTools.ttLib import TTFont
 from fontTools import subset
 from fontTools.varLib import instancer
 
 REPO = Path(__file__).resolve().parents[2]
-DL = Path(sys.argv[1] if len(sys.argv) > 1 else Path.home() / "projects/.downloads")
+DL = Path(sys.argv[1] if len(sys.argv) > 1 else REPO / ".tmp/fontsrc")
 WEB = REPO / "internal/server/web"
 OUT = WEB / "fonts"
 COV = Path(__file__).resolve().parent / "coverage"
@@ -26,13 +26,15 @@ COV = Path(__file__).resolve().parent / "coverage"
 # Latin faces: these blocks plus every non-CJK character used by the UI texts.
 LATIN_BLOCKS = [(0x20, 0x24F), (0x2B0, 0x2FF), (0x300, 0x36F), (0x370, 0x3FF), (0x400, 0x4FF), (0x1E00, 0x1EFF),
                 (0x2000, 0x206F), (0x20A0, 0x20CF), (0x2100, 0x214F), (0x2190, 0x21FF), (0x2200, 0x22FF), (0x25A0, 0x25FF)]
-# A CJK face declares these blocks; a character of them that the subset lacks falls to the next family of the stack.
-CJK_RANGE = "U+1100-11FF,U+2E80-2FDF,U+3000-30FF,U+3130-318F,U+31F0-33FF,U+3400-4DBF,U+4E00-9FFF,U+A960-A97F,U+AC00-D7FF,U+F900-FAFF,U+FE30-FE4F,U+FF00-FFEF"
 REGIONS = {"CN": "zh-CN", "TW": "zh-TW", "JP": "ja", "KR": "ko"}
 
 
 CJK_BLOCKS = [(0x1100, 0x11FF), (0x2E80, 0x2FDF), (0x3000, 0x30FF), (0x3130, 0x318F), (0x31F0, 0x33FF), (0x3400, 0x4DBF),
               (0x4E00, 0x9FFF), (0xA960, 0xA97F), (0xAC00, 0xD7FF), (0xF900, 0xFAFF), (0xFE30, 0xFE4F), (0xFF00, 0xFFEF)]
+
+
+# A CJK face declares these blocks; a character of them that the subset lacks falls to the next family of the stack.
+CJK_RANGE = ",".join("U+%X-%X" % b for b in CJK_BLOCKS)
 
 
 def is_cjk(c):

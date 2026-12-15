@@ -20,6 +20,10 @@ Notable changes to kaze-sync are grouped by release below; versions follow `MAJO
 
 ### Fixed
 
+- `kaze-syncd export` no longer creates directories through a symbolic link left in the output directory by an earlier export: the check for links on the path now runs before the directories are made.
+- `kaze-syncd export` that writes nothing prints a hint saying why; `install` replaces an installed server binary that gives no version (v0.1.0 has no `--version`) as older; a clean server stop merges the write-ahead log into the database file.
+- The Windows client re-arms its directory watch before it passes the changes on, so a busy scan no longer leaves a gap in which changes are neither recorded nor reported as lost.
+- The Web UI context-menu buttons report `aria-expanded`, and the countdowns of a refreshed overview no longer leave one idle timer per refresh behind.
 - The server's resource statistics for today and yesterday are kept in the server database (saved every 10 minutes and on a clean stop), so a restart no longer drops the previous day's row from `/resources`; today's coverage continues after the restart, and the time the server was down is not counted as coverage.
 
 ## v0.8.1 - 2026-12-01

@@ -21,7 +21,7 @@ import (
 )
 
 // setupServer restores the snapshot and installs the real server.
-func (d *driver) setupServer(installArgs ...string) error {
+func (d *driver) setupServer() error {
 	if err := d.boot(); err != nil {
 		return err
 	}
@@ -281,8 +281,12 @@ func (d *driver) mainPhase() {
 		return d.login() // sessions are in memory
 	})
 	d.step("--wan creates the firewall rule, re-install without it removes it", func() error {
-		if _, err := d.install("--wan"); err != nil { // same port: it is kept in meta
+		port, fp := d.port, d.fp
+		if _, err := d.install("--wan"); err != nil {
 			return err
+		}
+		if d.port != port || d.fp != "" && d.fp != fp { // the port and the certificate are chosen once and kept in meta
+			return fmt.Errorf("re-install changed the port or fingerprint: %s %s -> %s %s", port, fp, d.port, d.fp)
 		}
 		out, err := d.sh("uci show firewall.kaze_sync; nft list ruleset | grep -c 'dport %s'", d.port)
 		if err != nil {

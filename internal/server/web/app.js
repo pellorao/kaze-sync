@@ -206,8 +206,9 @@
     $$('[data-opt="inherit"]', d).forEach((x) => { x.hidden = !p; });
     $$('[data-opt="free"]', d).forEach((x) => { x.hidden = !!isFile; });
     $("[data-wc-root]", d).hidden = !!p;
-    let sel = r.wcMode || (p ? "inherit" : "single");
-    if ([...f.elements.mode].some((x) => x.value === sel && x.disabled)) sel = p ? "inherit" : "single"; // exclusive with no device to name
+    const dflt = p ? "inherit" : "single";
+    let sel = r.wcMode || dflt;
+    if ([...f.elements.mode].some((x) => x.value === sel && x.disabled)) sel = dflt; // exclusive with no device to name
     [...f.elements.mode].forEach((x) => { x.checked = x.value === sel; });
     const dev = f.elements.device;
     if (r.wcDev && r.wcDev !== "0" && [...dev.options].some((o) => o.value === r.wcDev)) dev.value = r.wcDev;
@@ -295,6 +296,7 @@
     menu.setAttribute("aria-label", row.dataset.name || rt("js.menu.actions"));
     target = { row };
     opener = from || row;
+    if (from && from.hasAttribute("aria-haspopup")) from.setAttribute("aria-expanded", "true");
     menu.showPopover();
     menu.style.setProperty("left", "0px"); menu.style.setProperty("top", "0px"); // measure at the origin: the width of a fixed box shrinks to the room right of its left edge
     const w = menu.offsetWidth, h = menu.offsetHeight;
@@ -310,6 +312,7 @@
     if (e.newState !== "closed") return;
     $$(".menu-open").forEach((r) => r.classList.remove("menu-open"));
     $$(".more.on").forEach((b) => b.classList.remove("on"));
+    $$("[data-menu][aria-expanded]").forEach((b) => b.setAttribute("aria-expanded", "false"));
     if (opener && opener.focus && !$("dialog[open]")) opener.focus({ focusVisible: false });
     flush();
   });
@@ -1539,6 +1542,7 @@
       c.dataset.on = "1";
       const end = +c.dataset.countdown * 1000;
       const tick = () => {
+        if (!c.isConnected) { clearInterval(t); return; } // the live refresh replaced this node: its copy has its own timer
         const s = Math.max(0, Math.round((end - Date.now()) / 1000));
         if (s) { c.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; return; }
         clearInterval(t);

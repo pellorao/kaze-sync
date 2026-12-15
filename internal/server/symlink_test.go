@@ -103,6 +103,18 @@ func TestExportLinks(t *testing.T) {
 	if tg, _ := os.Readlink(filepath.Join(dir2, "lnk")); tg != "/etc/passwd" {
 		t.Fatalf("lnk -> %q", tg)
 	}
+
+	// A link where a directory goes: no directory is created through it either (design 6.7).
+	f2 := e.folder("Deep")
+	e.commit(f2, e.op("d/sub/x", 0, "content"))
+	dir3 := t.TempDir()
+	os.Symlink(outside, filepath.Join(dir3, "d"))
+	if err := in.Export(ExportOptions{Data: data, Dir: dir3, Folder: "Deep"}); err == nil {
+		t.Error("export below a link reported no problem")
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Fatalf("export created directories through a link: %v", entries)
+	}
 }
 
 // A device's links it cannot create fold to one line however few there are (design 6.7).

@@ -309,7 +309,7 @@ func (d *driver) windowsScenario() {
 		if err := os.MkdirAll(work, 0o755); err != nil {
 			return err
 		}
-		exe := filepath.Join(work, "kaze-syncc.exe")
+		exe := filepath.Join(work, "kaze-syncc-e2e.exe") // not the product name: stop() kills by image name, which would also end the user's own client
 		b, err := os.ReadFile(d.bins.windows)
 		if err != nil {
 			return err

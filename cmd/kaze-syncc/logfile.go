@@ -17,9 +17,6 @@ type logFile struct {
 
 func openLog(path string, max int64) (*logFile, error) {
 	l := &logFile{path: path, max: max}
-	if fi, err := os.Stat(path); err == nil && fi.Size() > max {
-		os.Rename(path, path+".old")
-	}
 	return l, l.open(0)
 }
 

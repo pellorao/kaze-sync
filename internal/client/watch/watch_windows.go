@@ -97,9 +97,10 @@ func (w *Watcher) run(out chan<- string) {
 		}
 		var n uint32
 		err := windows.GetOverlappedResult(w.dir, &w.ov, &n, false)
+		var dirs []string
 		switch {
 		case err == windows.ERROR_NOTIFY_ENUM_DIR || (err == nil && n == 0):
-			send("") // buffer overflowed: the changes were discarded
+			dirs = append(dirs, "") // buffer overflowed: the changes were discarded
 		case err != nil:
 			send("")
 			return
@@ -107,13 +108,19 @@ func (w *Watcher) run(out chan<- string) {
 		for off := uint32(0); n > 0; {
 			rec := (*windows.FileNotifyInformation)(unsafe.Pointer(&w.buf[off]))
 			name := windows.UTF16ToString(unsafe.Slice(&rec.FileName, rec.FileNameLength/2))
-			send(filepath.ToSlash(filepath.Dir(name)))
+			dirs = append(dirs, filepath.ToSlash(filepath.Dir(name)))
 			if rec.NextEntryOffset == 0 {
 				break
 			}
 			off += rec.NextEntryOffset
 		}
-		if err := w.arm(); err != nil {
+		// Re-arm before sending: send blocks until the consumer reads, and while no call is pending Windows records
+		// nothing and cannot tell us it lost changes.
+		rearmErr := w.arm()
+		for _, d := range dirs {
+			send(d)
+		}
+		if rearmErr != nil {
 			send("")
 			return
 		}
