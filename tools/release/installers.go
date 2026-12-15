@@ -61,7 +61,7 @@ func agentVersion(source string) (int, error) {
 // payload and the manifest. The header's own size is written last into a field of fixed width.
 func shellInstaller(kind, ver string, payload []byte, m installer.Manifest) ([]byte, error) {
 	h := strings.NewReplacer("@KIND@", kind, "@VERSION@", ver, "@PAYLOAD_SIZE@", fmt.Sprintf("%-10d", len(payload)),
-		"@PAYLOAD_SHA256@", sha256Hex(payload)).Replace(shellHeader)
+		"@PAYLOAD_SHA256@", fmt.Sprintf("%x", sha256.Sum256(payload))).Replace(shellHeader)
 	const field = "@HEADER_SIZE@"
 	if strings.Count(h, field) != 1 || len(placeholder.FindAllString(h, -1)) != 1 {
 		return nil, errors.New("installer.sh has an unexpected placeholder")
@@ -112,8 +112,6 @@ func buildInstallers(ver string, agent int, b binaries) (installers, error) {
 	out[fmt.Sprintf(prefix, "server", "linux")+".sh"] = server
 	return out, nil
 }
-
-func sha256Hex(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 
 // checkSubsystem fails unless the PE file at path has the wanted subsystem.
 func checkSubsystem(path string, want uint16) error {

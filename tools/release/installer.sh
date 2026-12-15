@@ -52,11 +52,12 @@ server() {
 	else
 		set --
 	fi
-	"$unpacked/kaze-syncd" client-pkg "$@" "$unpacked/client-linux-amd64.sh" "$unpacked/client-windows-amd64-setup.exe" ||
-		fail "the server is installed but the client installers were not published; run kaze-syncd client-pkg with the two client installer files of this release"
+	# The password comes before client-pkg: a re-run after a client-pkg failure finds the install and would skip it.
 	if [ -z "$installed" ]; then
 		"$unpacked/kaze-syncd" admin-password "$@" || fail "kaze-syncd admin-password failed"
 	fi
+	"$unpacked/kaze-syncd" client-pkg "$@" "$unpacked/client-linux-amd64.sh" "$unpacked/client-windows-amd64-setup.exe" ||
+		fail "the server is installed but the client installers were not published; run kaze-syncd client-pkg with the two client installer files of this release"
 	echo "kaze-sync server $KS_VERSION is installed. Upgrade the clients one by one with: kaze-syncc upgrade"
 }
 

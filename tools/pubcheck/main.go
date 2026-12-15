@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -34,8 +35,8 @@ type rule struct {
 // The patterns are written so that this file does not match them itself (e.g. "project[s]").
 var rules = []rule{
 	{name: "user note", re: regexp.MustCompile(`用户 ?20[0-9]{2}-`)},
-	{name: "local path", re: regexp.MustCompile(`(~|\$HOME|\$\{HOME\}|/home/[a-z_][a-z0-9_-]*)/project[s]\b`)},
-	{name: "local path", re: regexp.MustCompile(`[A-Za-z]:[\\/]Users[\\/][^\\/\s]+[\\/]project[s]\b`)},
+	{name: "local path", re: regexp.MustCompile(`(?i)(~|\$HOME|\$\{HOME\}|/home/[a-z_][a-z0-9_-]*|/mnt/[a-z]/Users/[^/\s]+)/project[s]\b`)},
+	{name: "local path", re: regexp.MustCompile(`(?i)[A-Za-z]:[\\/]Users[\\/][^\\/\s]+[\\/]project[s]\b`)},
 	{name: "private project", re: regexp.MustCompile(`(?i)\bstrat[a]\b|qwen-strat[a]|kaze-worksho[p]`)},
 	{name: "private project", re: regexp.MustCompile(`\bAR[W]\b|release-v[m]\.mjs|restore-chec[k]\.py`)},
 	{name: "internal task name", re: regexp.MustCompile(`(^|[^/.\w-])(kaze-sync/[a-z][a-z0-9-]*)`), ok: taskNameHit},
@@ -133,7 +134,7 @@ func listFiles(root string) ([]string, error) {
 			}
 		}
 		sort.Strings(files)
-		return dedup(files), nil
+		return slices.Compact(files), nil
 	}
 	var files []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -154,16 +155,6 @@ func listFiles(root string) ([]string, error) {
 	})
 	sort.Strings(files)
 	return files, err
-}
-
-func dedup(s []string) []string {
-	out := s[:0]
-	for i, v := range s {
-		if i == 0 || v != s[i-1] {
-			out = append(out, v)
-		}
-	}
-	return out
 }
 
 // scan returns the hits in all published files under root.

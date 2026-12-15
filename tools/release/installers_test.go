@@ -243,14 +243,14 @@ func TestShellServerFirstInstall(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	x := ""
-	for _, f := range strings.Fields(strings.Split(r.log(), "\n")[1]) { // the unpack directory appears in the paths
+	for _, f := range strings.Fields(strings.Split(r.log(), "\n")[2]) { // the unpack directory appears in the paths
 		if strings.HasSuffix(f, clientLinuxPackage) {
 			x = filepath.Dir(f)
 		}
 	}
 	want := "kaze-syncd install --data /srv/ks --listen :9443\n" +
-		"kaze-syncd client-pkg --data /srv/ks " + x + "/client-linux-amd64.sh " + x + "/client-windows-amd64-setup.exe\n" +
-		"kaze-syncd admin-password --data /srv/ks\n"
+		"kaze-syncd admin-password --data /srv/ks\n" +
+		"kaze-syncd client-pkg --data /srv/ks " + x + "/client-linux-amd64.sh " + x + "/client-windows-amd64-setup.exe\n"
 	if x == "" || r.log() != want {
 		t.Fatalf("log\n%s\nwant\n%s", r.log(), want)
 	}

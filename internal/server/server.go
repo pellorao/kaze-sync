@@ -217,8 +217,11 @@ func (s *Server) Close() error {
 // the last connection to close is what removes the log; a backup of the main files taken after the service has
 // stopped (design 9.4) must not depend on that.
 func mergeWAL(db *sql.DB) {
-	if _, err := db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+	var busy, logFrames, done int
+	if err := db.QueryRow(`PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &done); err != nil {
 		slog.Warn("merging the write-ahead log failed", "err", err)
+	} else if busy != 0 {
+		slog.Warn("the write-ahead log was not fully merged: a reader still holds a snapshot", "frames", logFrames, "merged", done)
 	}
 }
 

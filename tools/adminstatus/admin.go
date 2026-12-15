@@ -79,6 +79,11 @@ func (a *admin) submit(path string, v url.Values) (*http.Response, int) {
 	return resp, 0
 }
 
+// ambiguousRef is the error of a reference that is one row's id and another row's name.
+type ambiguousRef string
+
+func (e ambiguousRef) Error() string { return string(e) }
+
 // uniqueRef finds the one row (id, name) that ref names, as its id or as its name. A ref that is one row's id and
 // another row's name (a folder may be named "7") is ambiguous: a mutation must not pick either, so it is refused.
 func uniqueRef(kind, ref string, rows [][2]string) (id, name string, err error) {
@@ -101,7 +106,7 @@ func uniqueRef(kind, ref string, rows [][2]string) (id, name string, err error) 
 	case 1:
 		return hit[0][0], hit[0][1], nil
 	}
-	return "", "", fmt.Errorf("%s %q is ambiguous (it is the id of %s %s %q and the name of %s %s %q): rename one of them", kind, ref, kind, hit[0][0], hit[0][1], kind, hit[1][0], hit[1][1])
+	return "", "", ambiguousRef(fmt.Sprintf("%s %q is ambiguous (it is the id of %s %s %q and the name of %s %s %q): rename one of them", kind, ref, kind, hit[0][0], hit[0][1], kind, hit[1][0], hit[1][1]))
 }
 
 func rowsOf(re *regexp.Regexp, overview string) [][2]string {

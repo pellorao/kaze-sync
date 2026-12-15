@@ -202,3 +202,13 @@ func TestFolderIDAmbiguous(t *testing.T) {
 		t.Errorf("9: %q %v", id, err)
 	}
 }
+
+// Removing the last line after a blank line leaves a trailing newline in the sent text; the server stores it
+// trimmed, and the read-back must not report that as a failed save.
+func TestRulesRemoveLastAfterBlankLine(t *testing.T) {
+	f := &fakeRules{rules: "build/\n\n*.log", resync: 0}
+	code, out := runRulesFake(t, f, rulesOpts{On: true, Global: true, Remove: []string{"*.log"}, Apply: true})
+	if code != 0 || f.saved != 1 || !strings.Contains(out, "read back: the saved rules are the new text") {
+		t.Errorf("code %d rules %q\n%s", code, f.rules, out)
+	}
+}

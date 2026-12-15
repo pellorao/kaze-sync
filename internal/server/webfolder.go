@@ -421,7 +421,6 @@ func (s *Server) restoreTicksPage(w http.ResponseWriter, r *http.Request) error 
 	return json.NewEncoder(w).Encode(t)
 }
 
-// deleteFolder removes a folder that no device maps, with its database. Its blocks go at the next GC.
 // renameFolder gives a folder another name (design 2.3). Only folders.name changes: the id, and with it the folder
 // database, the mappings and the clients' state, stay.
 func (s *Server) renameFolder(w http.ResponseWriter, r *http.Request) error {
@@ -452,6 +451,7 @@ func (s *Server) renameFolder(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// deleteFolder removes a folder that no device maps, with its database. Its blocks go at the next GC.
 func (s *Server) deleteFolder(w http.ResponseWriter, r *http.Request) error {
 	f, err := s.loadFolder(r)
 	if err != nil {
