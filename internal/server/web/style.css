@@ -268,15 +268,12 @@ textarea.code { font-size: var(--fs-sm); tab-size: 4; }
 .axis .na { fill: url(#rs-na); }
 .axis pattern path { stroke: var(--line); stroke-width: 2; }
 .axis .lb { font: 12px var(--sans); fill: var(--muted); font-variant-numeric: tabular-nums; }
-.axis .lb.d { fill: var(--fg); }
-.axis .lb.now { fill: var(--fg); font-weight: 600; }
 .axis-clip { position: absolute; inset: 0; overflow: hidden; border-radius: 5px; pointer-events: none; }
 .axis-shade { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; background: color-mix(in srgb, var(--accent) 13%, transparent); will-change: transform; }
 .axis-cur { position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--accent); pointer-events: none; will-change: transform; }
 .axis-cur::after { content: ""; position: absolute; left: -5px; bottom: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
 .axis.day .axis-cur::after { left: -3px; width: 8px; height: 8px; }
 .axes-msg { position: absolute; inset: 0; background: var(--raised); display: flex; align-items: center; justify-content: center; padding: 0 12px; text-align: center; font-size: var(--fs-sm); color: var(--muted); }
-.axes-msg[hidden] { display: none; }
 .axes.off .axis { cursor: default; }
 .axes.off .axis-clip, .axes.off .axis-cur, .axes.off .axis > svg { display: none; }
 .scope { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: var(--fs-sm); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
@@ -294,7 +291,6 @@ textarea.code { font-size: var(--fs-sm); tab-size: 4; }
 .preview li .s.changed { color: color-mix(in srgb, var(--muted) 70%, var(--warn)); }
 .preview li .s.deleted { color: color-mix(in srgb, var(--muted) 65%, var(--danger)); }
 input.pv-filter { flex: 1; min-width: 0; height: 32px; font: var(--fs-sm) var(--mono); padding: 2px 8px; }
-input.pv-filter[hidden] { display: none; }
 .hits > input.pv-filter { display: block; width: calc(100% - 24px); margin: 8px 12px 0; }
 .preview .first-n { padding: 8px 12px; font-size: var(--fs-sm); color: var(--warn); display: flex; gap: 8px; align-items: flex-start; border-bottom: 1px solid var(--line); }
 .preview .first-n svg { margin-top: 2px; flex: none; }
@@ -411,7 +407,6 @@ details.fold > .nitem { padding-left: 38px; background: color-mix(in srgb, var(-
 .nitem.hit, tr.hit td { background: color-mix(in srgb, var(--accent) 22%, transparent) !important; }
 /* the restore question of a version row: a panel under the table, so the table keeps its columns */
 form.ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 12px; border-radius: 6px; background: color-mix(in srgb, var(--warn) 9%, transparent); }
-form.ask[hidden] { display: none; }
 form.ask .acts { display: inline-flex; gap: 8px; margin-left: auto; }
 tr.asking td { background: color-mix(in srgb, var(--warn) 9%, transparent) !important; }
 table.vers tr.asking td:last-child { background: color-mix(in srgb, var(--warn) 9%, var(--raised)) !important; } /* the sticky action column stays opaque, the cells that scroll under it do not show through */

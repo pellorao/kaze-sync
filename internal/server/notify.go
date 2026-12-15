@@ -135,7 +135,7 @@ func (s *Server) folderNotices(folder int64) ([]notice, error) {
 			}
 			for _, e := range fs.Errors {
 				n := notice{Kind: e.Kind, Device: d.name, Path: e.Path, Message: e.Message, Since: e.Since, ReportedAt: stale, Folder: folder,
-					Error: e.Kind != proto.KindInUse && e.Kind != proto.KindSkipped && e.Kind != proto.KindReport}
+					Error: !isWarningKind(e.Kind)}
 				if e.Kind == proto.KindFolder {
 					n.Link = "/devices/" + strconv.FormatInt(d.id, 10)
 				} else {
@@ -423,10 +423,15 @@ type deviceStatus struct {
 	PendingUp, PendingDown int
 }
 
+// isWarningKind is true for the kinds that are reminders, not errors.
+func isWarningKind(kind string) bool {
+	return kind == proto.KindInUse || kind == proto.KindSkipped || kind == proto.KindReport
+}
+
 // noticeKindCounts counts the errors and reminders among a device's reported problems.
 func noticeKindCounts(errs []proto.FileError) (errors, warnings int) {
 	for _, e := range errs {
-		if e.Kind == proto.KindInUse || e.Kind == proto.KindSkipped || e.Kind == proto.KindReport {
+		if isWarningKind(e.Kind) {
 			warnings++
 		} else {
 			errors++

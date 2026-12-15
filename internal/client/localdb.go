@@ -458,12 +458,17 @@ func thawTx(tx *sql.Tx, scopes []string, keepDirty bool, keep map[string]bool, v
 }
 
 func (l *localDB) dropHeld(paths ...string) error {
+	tx, err := l.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	for _, p := range paths {
-		if _, err := l.db.Exec(`DELETE FROM held WHERE path=?`, p); err != nil {
+		if _, err := tx.Exec(`DELETE FROM held WHERE path=?`, p); err != nil {
 			return err
 		}
 	}
-	return nil
+	return tx.Commit()
 }
 
 // held lists the held changes by path.

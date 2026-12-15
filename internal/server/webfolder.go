@@ -65,6 +65,9 @@ func (s *Server) browse(folder int64, dir string, deleted bool) ([]browseEntry, 
 		return nil, tot, err
 	}
 	prefix, q, args := "", `SELECT path, size, mtime_ns, created_at, hash IS NULL FROM files WHERE true`, []any{}
+	if !deleted {
+		q += ` AND hash IS NOT NULL` // tombstones are not shown and not counted
+	}
 	if dir != "" {
 		prefix = dir + "/"
 		q += ` AND path >= ? AND path < ?` // "0" is the character after "/"

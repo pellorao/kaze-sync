@@ -574,6 +574,7 @@
   // server says whether that touched the directory on the page (a direct child, or a subdirectory that came or went).
   let checked = main && main.dataset.seq, latest = checked, checking = false;
   async function listingChanged(seq) {
+    if (seq === undefined) return; // the event has no entry for this folder
     const hint = $("[data-reload]");
     latest = String(seq);
     if (!hint || !hint.hidden || checking || latest === checked) return;
@@ -647,7 +648,6 @@
     const LONG_DAYS = 30;         // a day axis longer than this labels its ticks MM-DD instead of the day only
     const FILTER_WAIT = 300;      // the glob filter: ask once typing rests this long
 
-    const LANG = document.documentElement.lang || "en";
     const zone = zoneName();
     const form = rd.querySelector("form");
     const input = form.elements.time, go = $("[data-restore-go]", rd), goText = $("span", go);
@@ -709,9 +709,9 @@
     }
     const ctx = document.createElement("canvas").getContext("2d");
     let font = "";
-    const textW = (s, bold) => {
+    const textW = (s) => {
       if (!font) font = "11px " + getComputedStyle(document.body).getPropertyValue("--sans");
-      ctx.font = (bold ? "600 " : "") + font;
+      ctx.font = font;
       return ctx.measureText(s).width;
     };
     // dates on the day axis are numbers only, the same in every language: the day of the month (30, 1, 2), or MM-DD
@@ -728,10 +728,10 @@
       let out = "";
       list.sort((p, q) => p.pri - q.pri || q.x - p.x);
       for (const l of list) {
-        const lw = textW(l.s, l.cls === "now"), x0 = l.end ? l.x - lw : l.x, x1 = x0 + lw;
+        const lw = textW(l.s), x0 = l.x, x1 = x0 + lw;
         if (x0 < 2 || x1 > w - 2 || placed.some(([a, b]) => x0 < b + LABEL_GAP && x1 + LABEL_GAP > a)) continue;
         placed.push([x0, x1]);
-        out += `<text class="lb ${l.cls || ""}" x="${Math.round(x0)}" y="12">${esc(l.s)}</text>`;
+        out += `<text class="lb" x="${Math.round(x0)}" y="12">${esc(l.s)}</text>`;
       }
       return out;
     }
@@ -1569,7 +1569,8 @@
     if (restore && d.id === "dlg-restore") restore.open(d.querySelector("form").elements.path.value, null);
     else { if (d.id === "dlg-wc") fillWC(d, d.dataset, "file" in d.dataset); openDialog(d); }
   });
-  const hit = decodeURIComponent(location.hash.slice(1));
+  let hit = location.hash.slice(1);
+  try { hit = decodeURIComponent(hit); } catch { /* a stray % : compare the raw text */ }
   if (hit) {
     const row = $$("tr[data-path]").find((r) => r.dataset.path === hit);
     if (row) { row.classList.add("hit"); row.scrollIntoView({ block: "center" }); setTimeout(() => row.classList.remove("hit"), 2000); }
