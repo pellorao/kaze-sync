@@ -127,6 +127,19 @@ const onlineWindow = 90 * time.Second
 
 func (r *report) online(now time.Time) bool { return r.pending > 0 || now.Sub(r.at) < onlineWindow }
 
+// view is what the overview and the device page show of a report: the client version ("-" when unknown), whether the
+// device has the latest configuration ("latest", "pending", or "-" for a refused client) and the refused version.
+func (r *report) view(cfgVersion int64) (version, config string, tooOld int) {
+	version = "-"
+	if r.req.ClientVersion != "" {
+		version = r.req.ClientVersion
+	}
+	if r.tooOld > 0 {
+		return version, "-", r.tooOld
+	}
+	return version, map[bool]string{true: "latest", false: "pending"}[r.req.ConfigVersion == cfgVersion], 0
+}
+
 // New opens the server state in <data>/var; meta.db must exist. Databases of an older schema are backed up and migrated (migrateState).
 func New(data string, now func() time.Time) (*Server, error) {
 	data = filepath.Join(data, VarDir)

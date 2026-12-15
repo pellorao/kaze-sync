@@ -40,20 +40,14 @@ func funcs(t translator) template.FuncMap {
 		"stText": func(state string) string { return stText(t, state) },
 		"advice": func(kind string) string { return adviceOf(t, kind) },
 		"noteAdvice": func(v any) string {
-			switch n := v.(type) {
-			case notice:
-				return adviceOf(t, n.Kind)
-			case noticeRow:
+			if n, ok := asNotice(v); ok {
 				return adviceOf(t, n.Kind)
 			}
 			return ""
 		},
 		"heldMsg": func(v any) string {
-			switch n := v.(type) {
-			case notice:
+			if n, ok := asNotice(v); ok {
 				return heldMsg(t, n)
-			case noticeRow:
-				return heldMsg(t, n.notice)
 			}
 			return ""
 		},
@@ -72,12 +66,22 @@ func funcs(t translator) template.FuncMap {
 			}
 			return strings.Join(out, ", ")
 		},
-		"urlq": url.QueryEscape, "delq": func(deleted bool) string { return map[bool]string{true: "&deleted=1"}[deleted] },
 		"raw": func(s string) template.HTML { return template.HTML(s) }, // only literals of the templates
 		"countdown": func(unix int64) template.HTML {
 			return template.HTML(`<span data-countdown="` + strconv.FormatInt(unix, 10) + `"></span>`)
 		},
 	}
+}
+
+// asNotice reads a template value that is a notice or a row of notices as the notice.
+func asNotice(v any) (notice, bool) {
+	switch n := v.(type) {
+	case notice:
+		return n, true
+	case noticeRow:
+		return n.notice, true
+	}
+	return notice{}, false
 }
 
 func formatSize(n int64) string {
@@ -607,14 +611,8 @@ func (s *Server) overviewPage(w http.ResponseWriter, r *http.Request, ds *dialog
 		s.mu.Lock()
 		if rep := s.reports[d.ID]; rep != nil {
 			seen = max(seen, rep.at.Unix())
-			if rep.req.ClientVersion != "" {
-				d.Version = rep.req.ClientVersion
-			}
-			d.ConfigState = map[bool]string{true: "latest", false: "pending"}[rep.req.ConfigVersion == cfgVersion]
+			d.Version, d.ConfigState, d.TooOld = rep.view(cfgVersion)
 			d.Online = rep.online(s.now())
-			if rep.tooOld > 0 {
-				d.TooOld, d.ConfigState = rep.tooOld, "-"
-			}
 			for _, fs := range rep.req.Folders {
 				d.Status = append(d.Status, deviceStatus{FolderID: fs.ID, Folder: folderNames[fs.ID], State: fs.State, Synced: fs.LastSyncedAt, PendingUp: fs.PendingUp, PendingDown: fs.PendingDown})
 			}
@@ -638,7 +636,7 @@ var deviceName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 
 // nameErrLocked checks a device name for enrollment and renaming alike (design 2.5): the pattern, the reserved name of
 // restores, and no other device (self is the device being renamed, 0 for a new one) or pending enrollment code of that
-// name. It returns the HTTP status and message key of the problem, or 0. The caller holds s.mu, which guards the codes.
+// name. It returns the HTTP status, message key and message arguments of the problem; the status is 0 when there is none. The caller holds s.mu, which guards the codes.
 func (s *Server) nameErrLocked(name string, self int64) (int, string, []any) {
 	if !deviceName.MatchString(name) {
 		return http.StatusBadRequest, "err.deviceName", nil
@@ -816,7 +814,7 @@ func (s *Server) ruleResync(folder int64, global, own string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	rows, err := db.Query(`SELECT path FROM files WHERE hash IS NULL AND device=? ORDER BY path`, excludedDevice)
+	rows, err := db.Query(`SELECT path FROM files WHERE hash IS NULL AND device=?`, excludedDevice)
 	if err != nil {
 		return 0, err
 	}
@@ -1189,11 +1187,7 @@ func (s *Server) devicePage(w http.ResponseWriter, r *http.Request, ds *dialogSt
 		if !head.Online {
 			head.ReportedAt = rep.at.Unix()
 		}
-		if rep.req.ClientVersion != "" {
-			head.Version = rep.req.ClientVersion
-		}
-		head.ConfigState = map[bool]string{true: "latest", false: "pending"}[rep.req.ConfigVersion == cfgVersion]
-		head.TooOld = rep.tooOld
+		head.Version, head.ConfigState, head.TooOld = rep.view(cfgVersion)
 		for _, fs := range rep.req.Folders {
 			e, w := noticeKindCounts(fs.Errors)
 			head.Errors, head.Warnings = head.Errors+e, head.Warnings+w
