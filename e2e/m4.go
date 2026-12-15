@@ -462,7 +462,8 @@ func (m *m4) bigFile() error {
 	tx0, rx0 := d.txBytes(), d.rxBytes()
 	m.put(m.lroot("m4b"), "big.bin", data)
 	took, err := until("the rewritten file on Windows", 120*time.Second, func() (bool, error) {
-		return fileHash(filepath.Join(m.wroot("m4b"), "big.bin")) == sumOf(data), nil
+		b, err := os.ReadFile(filepath.Join(m.wroot("m4b"), "big.bin"))
+		return err == nil && sumOf(b) == sumOf(data), nil
 	})
 	if err != nil {
 		return err
@@ -475,14 +476,6 @@ func (m *m4) bigFile() error {
 		return fmt.Errorf("downloaded %d, uploaded %d bytes; want between %d and %d (4 blocks)", tx, rx, lo, hi)
 	}
 	return nil
-}
-
-func fileHash(p string) string {
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return ""
-	}
-	return sumOf(b)
 }
 
 func sumOf(b []byte) string {

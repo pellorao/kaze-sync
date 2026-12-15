@@ -30,7 +30,8 @@ const (
 // gcPercent is the GOGC setting while a GC runs (the default is 100).
 const gcPercent = 10
 
-// GCMemoryBudget bounds the memory of the reference array of one GC pass (design 7).
+// GCMemoryBudget is the target size of the reference array of one GC pass (design 7); it is not a hard bound when
+// the pass count is capped at 256.
 var GCMemoryBudget = gcMemoryBudget("/proc/meminfo", gcMemoryLimitPaths("/proc/self/cgroup", "/sys/fs/cgroup")...)
 
 // gcMemoryLimitPaths includes the current cgroup and its ancestors: a service
@@ -150,8 +151,9 @@ func folderRefs(db *sql.DB) refSource {
 	}
 }
 
-// gcPasses is the number of passes that keep the reference array within budget
-// bytes: the hash space is split by first byte, so at most 256.
+// gcPasses is the number of passes that keep the reference array near budget
+// bytes: the hash space is split by first byte, so at most 256; above 256 x budget
+// of references the array of each pass exceeds the budget.
 func gcPasses(refs, budget int64) int {
 	k := (refs*hashLen + budget - 1) / budget
 	return int(max(1, min(256, k)))

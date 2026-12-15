@@ -76,8 +76,9 @@ func main() {
 	}
 	// Scratch data stays in the cache directory (a tmpfs) so that it does not wear the SSD.
 	os.MkdirAll(cfg.Cache, 0o755)
-	d.tmp, _ = os.MkdirTemp(cfg.Cache, "run-")
-	defer os.RemoveAll(d.tmp)
+	if d.tmp, err = os.MkdirTemp(cfg.Cache, "run-"); err != nil {
+		log.Fatal(err)
+	}
 	d.logs = *logs
 	if d.logs == "" {
 		d.logs = filepath.Join(cfg.Cache, "logs")
@@ -87,10 +88,11 @@ func main() {
 	// Whatever happens, the VM ends powered off and reverted.
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
-	go func() { <-sig; d.cleanup(); os.Exit(130) }()
+	go func() { <-sig; d.cleanup(); os.RemoveAll(d.tmp); os.Exit(130) }()
 	start := time.Now()
 	d.run()
 	d.cleanup()
+	os.RemoveAll(d.tmp) // os.Exit below skips defers
 	for _, m := range d.metrics {
 		log.Print("METRIC ", m)
 	}
@@ -196,10 +198,6 @@ func (d *driver) boot() error {
 	if _, err := d.vm.Vmrun("start", "nogui"); err != nil {
 		return err
 	}
-	return d.waitBack()
-}
-
-func (d *driver) waitBack() error {
 	d.vm.SetIP()
 	return d.vm.WaitSSH(bootTimeout)
 }

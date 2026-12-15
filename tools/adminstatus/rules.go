@@ -139,7 +139,7 @@ func folderID(overview, folder string) (string, error) {
 	}
 	id, _, err := folderRefIn(rows, folder)
 	switch {
-	case err != nil && strings.Contains(err.Error(), "ambiguous"):
+	case errors.As(err, new(ambiguousRef)):
 		return "", err
 	case err != nil && isNumber(folder):
 		return folder, nil // not listed on the overview: use the number as given
@@ -307,7 +307,7 @@ func runRules(c *http.Client, base string, o rulesOpts, w io.Writer) int {
 		say("adminstatus: %v", err)
 		return 2
 	}
-	if got, err := currentRules(after); err != nil || got != text {
+	if got, err := currentRules(after); err != nil || got != normRules(text) {
 		say("adminstatus: the saved rules are not the text that was sent: read them back on the page")
 		return 1
 	}

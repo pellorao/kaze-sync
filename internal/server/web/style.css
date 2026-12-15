@@ -10,8 +10,8 @@
   /* type scale of the status page (Primer): 12, 14, 16, 20 px; font-size on :root scales the whole page. Mono (JetBrains Mono, larger x-height) sits beside the 16px sans at 14px. */
   --fs-xs: 0.75rem; --fs-sm: 0.875rem; --fs-md: 1rem; --fs-lg: 1.25rem;
 }
-/* raised surfaces (menus, the notice pop-over, dialogs, toasts): --muted is a lighter step there, 4.75:1 on --raised and 4.54:1 on --hover (the page's #9299a5 only reaches 4.1:1 and 3.9:1) */
-.pop, .dlg, .toast { --muted: #9ea5af; }
+/* raised surfaces (menus, the notice pop-over, dialogs, toasts, and the count inside a button, which sits on --hover): --muted is a lighter step there, 4.75:1 on --raised and 4.54:1 on --hover (the page's #9299a5 only reaches 4.1:1 and 3.9:1) */
+.pop, .dlg, .toast, .btn { --muted: #9ea5af; }
 /* Fonts: Kaze Sans (a renamed subset of an Adobe Source face, see fonts/SOURCE.md) and JetBrains Mono for Latin text, Kaze Serif for the headings (like the status page: sans body, serif titles), the embedded Source Han Sans (Serif for headings) subset of the page language
    (<html lang>) for Han, kana and hangul, so that Han characters take the shapes of that language; a character outside
    the subset falls to a Source Han Sans or Noto Sans CJK installed on the machine, then to a system font (fonts.css). */
@@ -40,7 +40,7 @@ h1, h2, h3, .crumbs { font-family: var(--serif); font-weight: 600; }
 .small { font-size: var(--fs-sm); }
 svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: -3px; }
 svg.i.lg { width: 20px; height: 20px; }
-/* icon sizes (design 4.7): 16 beside 13-14px text, 14 beside 12px text, 20 in the top bar and for write control, 12 for the inline arrows */
+/* icon sizes (design 4.7): 16 by default (buttons, 14px text), 14 in the dense chips (count, tag, note, first-n) and small buttons, 20 in the top bar and for write control, 12 for the inline arrows */
 .cnt svg.i, .tag svg.i, .note svg.i, .first-n svg.i, .btn.sm svg.i { width: 14px; height: 14px; }
 
 /* top bar */
