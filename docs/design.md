@@ -1254,7 +1254,7 @@ kaze-syncc enroll https://sync.example.org:41873 K7QF-M2XD-9PLA --fingerprint sh
 
 一条命令完成全部本地设置: 换取令牌, 写 `device.json`, 配置自启动并立即启动 agent. 之后的一切在 Web UI 中进行.
 
-- Linux: 写入 systemd 用户 unit 并 `systemctl --user enable --now`.
+- Linux: 写入 systemd 用户 unit, 先 `systemctl --user enable` 再 `restart` (不用 `enable --now`: 重新登记时, 已在运行的 agent 会继续用旧的 `device.json`).
 - Windows: 在 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 写入 `kaze-syncc-agent.exe run`, 登录后无窗口运行, 不需要管理员权限.
 - 日常安装不直接敲 `enroll`: 管理员在 Web UI 添加设备, 客户端运行下载来的安装程序, 它读取注册块后调用同一个注册函数 (9.5). `enroll` 命令保留, 供手动安装和测试.
 - `--no-autostart` 跳过自启动, 供测试使用. 卸载在文档中给出手动步骤 (删除 Run 键或用户 unit 与状态目录), 不提供命令.
