@@ -3,8 +3,10 @@ package server
 import (
 	"crypto/sha256"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -106,12 +108,13 @@ func exportFile(blobs *blobstore.Store, root string, r *fileRow) (err error) {
 		return fmt.Errorf("unsafe path")
 	}
 	dst := filepath.Join(root, filepath.FromSlash(r.path))
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	// Never write through a link: an earlier export, or someone with write access to the target directory, may
+	// have left one on the way (design 6.7). Checked before the directories are created, so that none is made
+	// through a link.
+	if err := noLinkOnPath(root, dst); err != nil {
 		return err
 	}
-	// Never write through a link: an earlier export, or someone with write access to the target directory, may
-	// have left one on the way (design 6.7).
-	if err := noLinkOnPath(root, dst); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
 	if fi, err := os.Lstat(dst); err == nil && fi.Mode()&os.ModeSymlink != 0 {
@@ -178,6 +181,9 @@ func noLinkOnPath(root, dst string) error {
 	for _, seg := range strings.Split(rel, string(filepath.Separator)) {
 		cur = filepath.Join(cur, seg)
 		fi, err := os.Lstat(cur)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil // nothing below exists yet, so no link either
+		}
 		if err != nil {
 			return err
 		}

@@ -15,7 +15,7 @@ test("a countdown that reaches zero replaces the whole sentence with Expired", (
   const intervals = [], timers = [];
   let now = 1000000;
   const sentence = { textContent: "x" };
-  const span = { dataset: { countdown: "1010" }, textContent: "", parentElement: sentence, closest: () => ({}) };
+  const span = { dataset: { countdown: "1010" }, textContent: "", isConnected: true, parentElement: sentence, closest: () => ({}) };
   const rt = (k) => (k === "js.expired" ? "Expired" : k);
   const fn = new Function("$$", "rt", "Date", "setInterval", "clearInterval", "setTimeout", "refresh",
     src.slice(a, b) + "\nreturn countdowns;");
@@ -26,4 +26,16 @@ test("a countdown that reaches zero replaces the whole sentence with Expired", (
   intervals[0]();
   assert.strictEqual(sentence.textContent, "Expired");
   assert.deepStrictEqual(timers, [1500]);
+});
+
+test("a countdown whose node left the document stops its timer", () => {
+  const intervals = [], cleared = [];
+  const span = { dataset: { countdown: "2000" }, textContent: "", isConnected: true, parentElement: {}, closest: () => null };
+  const fn = new Function("$$", "rt", "Date", "setInterval", "clearInterval", "setTimeout", "refresh",
+    src.slice(a, b) + "\nreturn countdowns;");
+  const countdowns = fn(() => [span], (k) => k, { now: () => 1000000 }, (f) => { intervals.push(f); return 7; }, (t) => cleared.push(t), () => {}, () => {});
+  countdowns({});
+  span.isConnected = false;
+  intervals[0]();
+  assert.deepStrictEqual(cleared, [7]);
 });

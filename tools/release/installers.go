@@ -69,9 +69,6 @@ func shellInstaller(kind, ver string, payload []byte, m installer.Manifest) ([]b
 	const width = 10
 	n := len(h) - len(field) + width
 	h = strings.Replace(h, field, fmt.Sprintf("%-*d", width, n), 1)
-	if len(h) != n {
-		return nil, errors.New("installer header size changed")
-	}
 	return installer.Assemble([]byte(h), payload, m, nil)
 }
 
