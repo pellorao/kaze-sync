@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 // The subscriptions of the user's browsers and the endpoints that manage them (design 4.3).
@@ -253,7 +252,7 @@ func (s *Server) pushSubscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := cleanName(req.Name)
-	if name == "" || !utf8.ValidString(name) {
+	if name == "" {
 		name = browserName(r.UserAgent())
 	}
 	sub := pushSub{ID: subID(req.Endpoint), Endpoint: req.Endpoint, P256dh: req.Keys.P256dh, Auth: req.Keys.Auth, Lang: requestLang(r), Browser: name, At: s.now().Unix(), revision: new(byte)}

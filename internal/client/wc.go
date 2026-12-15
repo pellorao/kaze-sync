@@ -414,16 +414,18 @@ func (f *Folder) cleanHeld(files map[string]found, local map[string]localRow, re
 		return
 	}
 	scopes := map[string]bool{}
+	var drop []string
 	for _, h := range rows {
 		_, there := files[h.Path]
 		_, based := local[h.Path]
 		gone := !there && !based && (f.scope == nil || f.scope(h.Path)) && !failed[h.Path] && !underFailed(failed, h.Path)
 		same := there && based && files[h.Path].e.Size == local[h.Path].Size && files[h.Path].e.MtimeNs == local[h.Path].MtimeNs
 		if reverted[h.Path] || gone || same { // same: the base was written over it, like a fetch of equal content
-			f.DB.dropHeld(h.Path)
+			drop = append(drop, h.Path)
 			scopes[h.Scope] = true
 		}
 	}
+	f.DB.dropHeld(drop...)
 	f.thaw(false, slices.Collect(maps.Keys(scopes))...)
 }
 

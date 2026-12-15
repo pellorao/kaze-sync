@@ -8,7 +8,7 @@ import (
 )
 
 // The pending enrollment codes (design 2.5 "待注册项"). A code lives only in s.codes (memory, a hash and the name); one
-// name has at most one. This table is the whole life of a name's code: an event not listed for the state is refused.
+// name has at most one. This table is the whole life of a name's code once it exists: cancel and enroll go through codeNext; adding and expiry are done by the callers (web.go addDevice, codeStateLocked).
 type codeState int
 
 const (
@@ -35,18 +35,24 @@ func codeNext(st codeState, ev codeEvent) (codeState, bool) {
 	return next, ok
 }
 
-// codeStateLocked drops the codes that have expired (evExpire, for the waiting ones) and returns the state of name's
-// code and the code itself. The caller holds s.mu.
-func (s *Server) codeStateLocked(name string) (codeState, pendingCode) {
-	st, found := codeNone, pendingCode{}
+// purgeExpiredLocked drops the codes that have expired (evExpire). The caller holds s.mu.
+func (s *Server) purgeExpiredLocked() {
 	for k, c := range s.codes {
 		if s.now().After(c.expires) {
 			delete(s.codes, k)
-		} else if c.name == name {
-			st, found = codeWaiting, c
 		}
 	}
-	return st, found
+}
+
+// codeStateLocked returns the state of name's code and the code itself, after dropping the expired ones. The caller holds s.mu.
+func (s *Server) codeStateLocked(name string) (codeState, pendingCode) {
+	s.purgeExpiredLocked()
+	for _, c := range s.codes {
+		if c.name == name {
+			return codeWaiting, c
+		}
+	}
+	return codeNone, pendingCode{}
 }
 
 // pendingRow is one line of the overview's "待注册" rows.
@@ -59,7 +65,7 @@ type pendingRow struct {
 func (s *Server) pendingRows() []pendingRow {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.codeStateLocked("")
+	s.purgeExpiredLocked()
 	var rows []pendingRow
 	for _, c := range s.codes {
 		rows = append(rows, pendingRow{c.name, c.expires.Unix()})
