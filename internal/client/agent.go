@@ -341,9 +341,10 @@ func (a *Agent) work(ctx context.Context, t task) {
 	if err == nil && rep.Synced() {
 		r.lastSynced = now.Unix()
 	}
-	if err != nil || f.retry {
-		a.failures = map[bool]int{true: a.failures + 1, false: a.failures}[err != nil]
-	} else {
+	switch { // a.failures backs the poll's retry delay: a postponed task (retry) neither adds nor clears it
+	case err != nil:
+		a.failures++
+	case !f.retry:
 		a.failures = 0
 	}
 	a.trackFailures(r, err)

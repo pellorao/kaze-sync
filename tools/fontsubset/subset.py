@@ -231,7 +231,7 @@ def main():
             text = lang_chars(lang) | text_chars(REPO / "internal/server/i18n.go")
             want = {ord(c) for c in common | text if is_cjk(c)} | {ord(c) for c in text if ord(c) not in sans_src}
             want &= cm
-            extra = sorted(c for c in want if not any(a <= c <= b for a, b in CJK_BLOCKS))
+            extra = sorted(c for c in want if not is_cjk(chr(c)))
             dest = OUT / f"SourceHanSans{reg}-{name}-Subset.woff2"
             sizes[reg + name] = build(f, want, dest)
             css.append('@font-face { font-family: "Kaze Han Sans %s"; font-style: normal; font-weight: %d; font-display: swap; src: url("/static/fonts/%s") format("woff2"); unicode-range: %s; }' % (reg, w, dest.name, CJK_RANGE + ("," + ranges(extra) if extra else "")))
@@ -249,7 +249,7 @@ def main():
         text = lang_chars(lang) | text_chars(REPO / "internal/server/i18n.go")
         want = {ord(c) for c in common | text if is_cjk(c)} | {ord(c) for c in text if ord(c) not in serif_src}
         want &= cm
-        extra = sorted(c for c in want if not any(a <= c <= b for a, b in CJK_BLOCKS))
+        extra = sorted(c for c in want if not is_cjk(chr(c)))
         dest = OUT / f"SourceHanSerif{reg}-SemiBold-Subset.woff2"
         sizes["Serif" + reg] = build(f, want, dest)
         css.append('@font-face { font-family: "Kaze Han Serif %s"; font-style: normal; font-weight: %d; font-display: swap; src: url("/static/fonts/%s") format("woff2"); unicode-range: %s; }' % (reg, SERIF_WEIGHT, dest.name, CJK_RANGE + ("," + ranges(extra) if extra else "")))
