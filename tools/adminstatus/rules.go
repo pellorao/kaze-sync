@@ -127,7 +127,17 @@ func (o rulesOpts) validate() error {
 // folderID finds a folder's numeric id: a number as given, a name through the overview page's folder list. A number
 // that is also another folder's name is ambiguous and refused (-rules -apply deletes files on the server).
 func folderID(overview, folder string) (string, error) {
-	rows := rowsOf(folderRowRe, overview)
+	return folderIDIn(rowsOf(folderRowRe, overview), folder)
+}
+
+// refuse prints an error as the tool's refusal and gives the exit status 2.
+func refuse(w io.Writer, err error) int {
+	fmt.Fprintln(w, "adminstatus:", err)
+	return 2
+}
+
+// folderIDIn is folderID over (id, name) pairs from any page.
+func folderIDIn(rows [][2]string, folder string) (string, error) {
 	if isNumber(folder) {
 		// a number names the id; any other folder whose name has the same numeric value ("07" for 7) is a conflict
 		n, _ := strconv.ParseUint(folder, 10, 64)
@@ -144,7 +154,7 @@ func folderID(overview, folder string) (string, error) {
 	case err != nil && isNumber(folder):
 		return folder, nil // not listed on the overview: use the number as given
 	case err != nil:
-		return "", fmt.Errorf("no folder named %q on the overview: give its numeric id", folder)
+		return "", fmt.Errorf("no folder named %q on the page: give its numeric id", folder)
 	}
 	return id, nil
 }
@@ -203,32 +213,27 @@ func postForm(c *http.Client, u string, v url.Values) (*http.Response, []byte, e
 func runRules(c *http.Client, base string, o rulesOpts, w io.Writer) int {
 	say := func(f string, a ...any) { fmt.Fprintf(w, f+"\n", a...) }
 	if err := o.validate(); err != nil {
-		say("adminstatus: %v", err)
-		return 2
+		return refuse(w, err)
 	}
 	page, rulesURL, label := "/settings", "/rules", "global rules"
 	if !o.Global {
 		ov, err := pageOf(c, base+"/")
 		if err != nil {
-			say("adminstatus: %v", err)
-			return 2
+			return refuse(w, err)
 		}
 		id, err := folderID(ov, o.Folder)
 		if err != nil {
-			say("adminstatus: %v", err)
-			return 2
+			return refuse(w, err)
 		}
 		page, rulesURL, label = "/folders/"+id, "/folders/"+id+"/rules", "rules of folder "+o.Folder
 	}
 	body, err := pageOf(c, base+page)
 	if err != nil {
-		say("adminstatus: %v", err)
-		return 2
+		return refuse(w, err)
 	}
 	old, err := currentRules(body)
 	if err != nil {
-		say("adminstatus: %v", err)
-		return 2
+		return refuse(w, err)
 	}
 	if o.Show {
 		say("%s", old)
@@ -254,8 +259,7 @@ func runRules(c *http.Client, base string, o rulesOpts, w io.Writer) int {
 	}
 	resp, b, err := postForm(c, base+rulesURL+"/preview", url.Values{"rules": {text}})
 	if err != nil {
-		say("adminstatus: %v", err)
-		return 2
+		return refuse(w, err)
 	}
 	if resp.StatusCode != 200 {
 		say("adminstatus: the server refused the new rule text: status %d (a line it cannot parse, or the text is too long)", resp.StatusCode)
@@ -263,8 +267,7 @@ func runRules(c *http.Client, base string, o rulesOpts, w io.Writer) int {
 	}
 	pv, err := parsePreview(string(b))
 	if err != nil {
-		say("adminstatus: %v", err)
-		return 2
+		return refuse(w, err)
 	}
 	say("the save would delete %d file(s) from the server (clients keep their local copies)", pv.Total)
 	for _, p := range pv.Paths {
@@ -286,8 +289,7 @@ func runRules(c *http.Client, base string, o rulesOpts, w io.Writer) int {
 	}
 	resp, _, err = postForm(c, base+rulesURL, url.Values{"rules": {text}, "confirm": {pv.Token}})
 	if err != nil {
-		say("adminstatus: %v", err)
-		return 2
+		return refuse(w, err)
 	}
 	if !accepted(resp) {
 		why := "the files changed since the preview, nothing saved: run again"
@@ -304,8 +306,7 @@ func runRules(c *http.Client, base string, o rulesOpts, w io.Writer) int {
 	}
 	after, err := pageOf(c, base+page)
 	if err != nil {
-		say("adminstatus: %v", err)
-		return 2
+		return refuse(w, err)
 	}
 	if got, err := currentRules(after); err != nil || got != normRules(text) {
 		say("adminstatus: the saved rules are not the text that was sent: read them back on the page")

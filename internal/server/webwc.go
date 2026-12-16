@@ -28,19 +28,39 @@ type wcInfo struct {
 	InhFrom  string
 }
 
+// asFile applies "a file is never unrestricted": inside a free directory a file is a single-writer scope of its own
+// (design 2.8.2), so an inherited free becomes single.
+func (w *wcInfo) asFile() {
+	if w.InhMode == proto.ModeFree {
+		w.InhMode = proto.ModeSingle
+	}
+}
+
 func wcFor(rules []lockRow, p string) wcInfo {
 	k := pp.Key(p)
-	gov, inh := lockRow{Mode: proto.ModeSingle}, lockRow{Mode: proto.ModeSingle}
+	gov := ruleFor(rules, k)
+	inh := lockRow{Mode: proto.ModeSingle}
 	row := false              // gov is a stored setting, not the root's default
 	for _, r := range rules { // ordered by key: the last cover is the longest
 		if r.covers(k) {
-			gov, row = r, true
+			row = true
 			if r.key != k {
 				inh = r
 			}
 		}
 	}
 	return wcInfo{Path: p, Mode: gov.Mode, Explicit: row && gov.key == k, From: gov.Path, Dev: gov.Device, DevID: gov.DeviceID, InhMode: inh.Mode, InhFrom: inh.Path}
+}
+
+// deviceNames maps device ids to names; a failed query gives an empty map.
+func (s *Server) deviceNames() map[int64]string {
+	names := map[int64]string{}
+	if devs, err := queryAll(s.db, func(r *sql.Rows, d *devTag) error { return r.Scan(&d.ID, &d.Name) }, `SELECT id, name FROM devices`); err == nil {
+		for _, d := range devs {
+			names[d.ID] = d.Name
+		}
+	}
+	return names
 }
 
 // decorateWC gives the rows their mode (the icon shows it, wcIcon) and the held counts with their label, from memory
@@ -56,12 +76,7 @@ func (s *Server) decorateWC(t translator, entries []browseEntry, dir string, fol
 	}
 	held := map[heldKey]int{}
 	hdevs := map[string][]int64{}
-	names := map[int64]string{}
-	if devs, err := queryAll(s.db, func(r *sql.Rows, d *devTag) error { return r.Scan(&d.ID, &d.Name) }, `SELECT id, name FROM devices`); err == nil {
-		for _, d := range devs {
-			names[d.ID] = d.Name
-		}
-	}
+	names := s.deviceNames()
 	s.mu.Lock()
 	for id, rep := range s.reports {
 		for _, it := range rep.held[folder] {
@@ -84,8 +99,8 @@ func (s *Server) decorateWC(t translator, entries []browseEntry, dir string, fol
 			continue
 		}
 		e.WC = wcFor(rules, e.Path)
-		if !e.IsDir && e.WC.InhMode == proto.ModeFree {
-			e.WC.InhMode = proto.ModeSingle // a file is never unrestricted: inside a free directory it is a single-writer scope of its own (design 2.8.2)
+		if !e.IsDir {
+			e.WC.asFile()
 		}
 		if ids := hdevs[e.Name]; len(ids) > 0 {
 			slices.SortFunc(ids, func(a, b int64) int { return strings.Compare(names[a], names[b]) })
@@ -135,9 +150,8 @@ func (s *Server) activeOwners(folder int64, rules []lockRow) map[string]ownerNow
 			continue
 		}
 		seen[rule.key] = true // the latest write of the scope decides
-		// created > now (the clock went back) means the window has passed, as in inWindow
-		if until := created + window; created <= now && until > now {
-			out[rule.key] = ownerNow{rule.Path, dev, until}
+		if windowOpen(created, now, window) {
+			out[rule.key] = ownerNow{rule.Path, dev, created + window}
 		}
 	}
 	return out
@@ -170,12 +184,7 @@ type heldSpan struct {
 // heldSpans groups the held changes of a folder by device and scope, as JSON for the page. The dialog asks for
 // confirmation when a setting is saved over a span (design 2.8.11).
 func (s *Server) heldSpans(folder int64) string {
-	names := map[int64]string{}
-	if devs, err := queryAll(s.db, func(r *sql.Rows, d *devTag) error { return r.Scan(&d.ID, &d.Name) }, `SELECT id, name FROM devices`); err == nil {
-		for _, d := range devs {
-			names[d.ID] = d.Name
-		}
-	}
+	names := s.deviceNames()
 	type gk struct {
 		dev   int64
 		scope string

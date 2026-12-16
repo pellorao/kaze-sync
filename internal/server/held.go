@@ -302,7 +302,7 @@ type heldRowView struct {
 	Size, MtimeNs, At, Mtime int64
 	BaseSeq, CurSeq          int64
 	CurDevice                string
-	CurTime                  int64
+	CurTime, BaseTime        int64 // when the current and the base version were written
 	CurGone, Changed         bool
 	CanUpload, Waiting       bool
 	Field                    string // the value of the row's r field
@@ -404,6 +404,11 @@ func (s *Server) heldView(folder, devID int64) (*heldDevView, error) {
 				row.CurGone = hash == nil
 			}
 			row.Changed = row.CurSeq != it.BaseSeq
+			if !row.Changed {
+				row.BaseTime = row.CurTime
+			} else if it.BaseSeq > 0 {
+				db.QueryRow(`SELECT created_at FROM versions WHERE path=? AND seq=?`, it.Path, it.BaseSeq).Scan(&row.BaseTime)
+			}
 			row.CanUpload = !row.Changed && it.Reason != "type"
 			row.Field = strconv.FormatInt(row.CurSeq, 10) + "\t" + strconv.FormatInt(it.Size, 10) + "\t" + strconv.FormatInt(it.MtimeNs, 10) + "\t" + it.Path
 			g.Rows = append(g.Rows, row)

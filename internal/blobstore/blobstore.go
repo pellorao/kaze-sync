@@ -101,10 +101,7 @@ func (s *Store) Use(h Hash) (bool, error) {
 	}
 	if err == nil && time.Since(fi.ModTime()) > refreshAge {
 		now := time.Now()
-		err = os.Chtimes(p, now, now)
-		if errors.Is(err, fs.ErrNotExist) {
-			return false, nil
-		}
+		err = os.Chtimes(p, now, now) // the blob cannot vanish here: the only removal holds the write lock
 	}
 	return err == nil, err
 }
@@ -267,7 +264,13 @@ func (s *Store) SweepBlobs(lo, hi int, keep func(Hash) bool, minAge time.Duratio
 			}
 			s.mu.Lock() // look again: a Put or Use may have renewed the blob since it was judged
 			defer s.mu.Unlock()
-			if fi, err = os.Lstat(p); err != nil || time.Since(fi.ModTime()) <= minAge {
+			if fi, err = os.Lstat(p); err != nil {
+				if errors.Is(err, fs.ErrNotExist) { // another sweep removed it between the judgement and the lock
+					return nil
+				}
+				return err
+			}
+			if time.Since(fi.ModTime()) <= minAge {
 				return nil
 			}
 			removed++

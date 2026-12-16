@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	relversion "kaze-sync/internal/version"
 )
 
 var archiveTime = time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -42,8 +44,8 @@ func release(source, out string) error {
 		return err
 	}
 	version := strings.TrimSpace(string(data))
-	if !regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`).MatchString(version) {
-		return fmt.Errorf("invalid VERSION: %q", version)
+	if !relversion.Valid(version) {
+		return fmt.Errorf("invalid VERSION: %q (a release carries MAJOR.MINOR.PATCH only)", version)
 	}
 	prune := out == ""
 	if out == "" {
@@ -127,20 +129,12 @@ func release(source, out string) error {
 	sort.Strings(archives)
 	var sums strings.Builder
 	for _, name := range archives {
-		f, err := os.Open(filepath.Join(stage, name))
+		data, err := os.ReadFile(filepath.Join(stage, name))
 		if err != nil {
 			return err
 		}
-		h := sha256.New()
-		_, err = io.Copy(h, f)
-		closeErr := f.Close()
-		if err != nil {
-			return err
-		}
-		if closeErr != nil {
-			return closeErr
-		}
-		fmt.Fprintf(&sums, "%x  %s\n", h.Sum(nil), name)
+		sum := sha256.Sum256(data)
+		fmt.Fprintf(&sums, "%x  %s\n", sum, name)
 	}
 	if err := os.WriteFile(filepath.Join(stage, "SHA256SUMS"), []byte(sums.String()), 0644); err != nil {
 		return err
@@ -234,14 +228,14 @@ func getEntropy() *[SeedSize]byte {
 }
 `
 
-// overlayFor writes the overlay file that swaps the standard library file for noEntropy, in a new directory the
-// caller removes.
-func overlayFor() (overlay, dir string, err error) {
+// overlayFor writes the overlay file that swaps the standard library file for noEntropy, in a new directory under parent (the
+// staging directory, so nothing lands in the system temp dir) that the caller removes.
+func overlayFor(parent string) (overlay, dir string, err error) {
 	goroot, err := exec.Command("go", "env", "GOROOT").Output()
 	if err != nil {
 		return "", "", err
 	}
-	if dir, err = os.MkdirTemp("", "release-overlay-"); err != nil {
+	if dir, err = os.MkdirTemp(parent, "release-overlay-"); err != nil {
 		return "", "", err
 	}
 	stub := filepath.Join(dir, "entropy.go")
@@ -258,7 +252,7 @@ func goBuild(source, stage, target, pkg, name, ldflags string) error {
 	fmt.Printf("Building %s/amd64 %s\n", target, name)
 	args := []string{"build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-ldflags", ldflags, "-o", filepath.Join(stage, name), "./cmd/" + pkg}
 	if target == "windows" {
-		overlay, dir, err := overlayFor()
+		overlay, dir, err := overlayFor(stage)
 		if dir != "" {
 			defer os.RemoveAll(dir)
 		}

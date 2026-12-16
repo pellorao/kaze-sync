@@ -172,7 +172,20 @@ const importIdle = 120
 // first appeared, the paths whose first records follow one another less than importIdle apart. A burst still going
 // on (its last path is younger than importIdle) has not finished: 0. Only the first appearance of a path counts, so
 // rewrites of the files (churn) do not hide the quiet time that follows the import.
+//
+// A finished import never changes, so the result is kept in the folder's meta (`import_end`) and later calls skip the scan.
 func importEnd(db *sql.DB, now int64) (int64, error) {
+	if end := metaInt(db, "import_end"); end != 0 {
+		return end, nil
+	}
+	end, err := scanImportEnd(db, now)
+	if err == nil && end != 0 {
+		err = SetMeta(db, "import_end", end)
+	}
+	return end, err
+}
+
+func scanImportEnd(db *sql.DB, now int64) (int64, error) {
 	rows, err := db.Query(`SELECT min(created_at) t FROM (SELECT path, created_at FROM files WHERE hash IS NOT NULL
 		UNION ALL SELECT path, created_at FROM versions WHERE hash IS NOT NULL) GROUP BY path ORDER BY t`)
 	if err != nil {
@@ -307,15 +320,15 @@ func (s *Server) restoreTicks(folder int64, p string) (restoreTicks, error) {
 // restoreDirAt brings back what a path (a directory, or one file) held at a point in time, as device "web": paths
 // that now hold other content, or were deleted, get the old content; paths created since stay (nothing is deleted).
 // A path that the exclusion rules cover is skipped, not restored (design 4.5 "恢复与排除规则"). It returns the
-// numbers of restored and refused paths and the skipped paths.
-func (s *Server) restoreDirAt(folder int64, p string, at time.Time) (restored, failed int, skipped []string, err error) {
+// numbers of restored and refused paths, the number of skipped paths and the first previewMax of them.
+func (s *Server) restoreDirAt(folder int64, p string, at time.Time) (restored, failed int, skipped []string, nSkipped int, err error) {
 	db, err := s.folderDB(folder)
 	if err != nil {
-		return 0, 0, nil, err
+		return 0, 0, nil, 0, err
 	}
 	excluded, err := s.excluder(folder)
 	if err != nil {
-		return 0, 0, nil, err
+		return 0, 0, nil, 0, err
 	}
 	var ops []proto.Op
 	flush := func() error {
@@ -332,7 +345,9 @@ func (s *Server) restoreDirAt(folder int64, p string, at time.Time) (restored, f
 	}
 	_, _, err = restoreDiff(context.Background(), db, p, at, s.now().Unix(), func(v, cur *fileRow, _ bool) error {
 		if excluded(v.path) {
-			skipped = append(skipped, v.path)
+			if nSkipped++; nSkipped <= previewMax {
+				skipped = append(skipped, v.path)
+			}
 			return nil
 		}
 		e := v.entry()
@@ -345,7 +360,7 @@ func (s *Server) restoreDirAt(folder int64, p string, at time.Time) (restored, f
 	if err == nil && len(ops) > 0 {
 		err = flush()
 	}
-	return restored, failed, skipped, err
+	return restored, failed, skipped, nSkipped, err
 }
 
 type previewItem struct {

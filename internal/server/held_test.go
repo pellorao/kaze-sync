@@ -438,3 +438,22 @@ func TestRulesFlashSeparatesRemovedFromShowDeleted(t *testing.T) {
 		t.Errorf("notice with 3 removed: %s", t3)
 	}
 }
+
+// Each row of the decision dialog links to the version history of its path and shows when the base version was
+// written (design 2.8.11).
+func TestHeldRowLinksHistoryAndShowsBaseTime(t *testing.T) {
+	t.Parallel()
+	l, it := heldEnv(t)
+	l.heldReport(l.tb, l.f, it)
+	v, err := l.s.heldView(l.f, l.b)
+	if err != nil || v == nil || len(v.Groups) != 1 || len(v.Groups[0].Rows) != 1 {
+		t.Fatalf("view: %v %+v", err, v)
+	}
+	if r := v.Groups[0].Rows[0]; r.BaseTime == 0 || r.BaseTime != r.CurTime {
+		t.Fatalf("base time %d, current %d", r.BaseTime, r.CurTime)
+	}
+	_, page := l.get(l.web, "/folders/"+itoa(l.f)+"?held="+itoa(l.b))
+	if !strings.Contains(page, `href="/folders/`+itoa(l.f)+`?dir=&amp;file=d%2fx.txt"`) {
+		t.Error("the row does not link to the history of d/x.txt")
+	}
+}
