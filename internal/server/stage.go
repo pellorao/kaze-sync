@@ -31,8 +31,23 @@ var stageID = regexp.MustCompile(`^[0-9a-f]{32,64}$`)
 
 func (s *Server) stageDir() string { return filepath.Join(s.varDir, "stage") }
 
+// stagePrefix starts the name of every staged file of a device: the one place that knows the name format.
+func stagePrefix(dev int64) string { return strconv.FormatInt(dev, 10) + "-" }
+
 func (s *Server) stagePath(dev, folder int64, id string) string {
-	return filepath.Join(s.stageDir(), strconv.FormatInt(dev, 10)+"-"+strconv.FormatInt(folder, 10)+"-"+id)
+	return filepath.Join(s.stageDir(), stagePrefix(dev)+strconv.FormatInt(folder, 10)+"-"+id)
+}
+
+// liveStages lists the paths of the staged files that have not expired and whose name starts with prefix.
+func (s *Server) liveStages(prefix string) []string {
+	ents, _ := os.ReadDir(s.stageDir())
+	var out []string
+	for _, e := range ents {
+		if fi, err := e.Info(); err == nil && strings.HasPrefix(e.Name(), prefix) && !stageExpired(fi) {
+			out = append(out, filepath.Join(s.stageDir(), e.Name()))
+		}
+	}
+	return out
 }
 
 func stageExpired(fi fs.FileInfo) bool { return time.Since(fi.ModTime()) > stageTTL }
@@ -47,16 +62,7 @@ func stageHave(path string) (n int, ok bool) {
 }
 
 // stageCount is how many live staged files the device has.
-func (s *Server) stageCount(dev int64) int {
-	ents, _ := os.ReadDir(s.stageDir())
-	n := 0
-	for _, e := range ents {
-		if fi, err := e.Info(); err == nil && strings.HasPrefix(e.Name(), strconv.FormatInt(dev, 10)+"-") && !stageExpired(fi) {
-			n++
-		}
-	}
-	return n
-}
+func (s *Server) stageCount(dev int64) int { return len(s.liveStages(stagePrefix(dev))) }
 
 // stageHandler receives one segment of a staged block list.
 func (s *Server) stageHandler(w http.ResponseWriter, r *http.Request, d device) {
@@ -190,16 +196,7 @@ func (s *Server) sweepStages() (removed int) {
 // stageRefs is the refSource of the live staged files: their blocks are referenced although no commit names them yet,
 // so a long upload does not lose its first blocks to the grace period. The files are read in pieces.
 func (s *Server) stageRefs() refSource {
-	paths := func() []string {
-		ents, _ := os.ReadDir(s.stageDir())
-		var out []string
-		for _, e := range ents {
-			if fi, err := e.Info(); err == nil && !stageExpired(fi) {
-				out = append(out, filepath.Join(s.stageDir(), e.Name()))
-			}
-		}
-		return out
-	}
+	paths := func() []string { return s.liveStages("") }
 	return refSource{
 		count: func() (int64, error) {
 			var n int64

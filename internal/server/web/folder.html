@@ -51,9 +51,9 @@
 {{if .Dir}}<td class="mono"><span class="dn">{{icon "folder"}}{{.Path}}/</span></td><td>{{t "held.n" "n" .N}}</td><td>-</td><td>-</td>
 <td>{{if .Waiting}}<span class="muted">{{if $.HeldView.Online}}{{t "dlg.held.waiting" "device" $.HeldView.Device}}{{else}}{{t "dlg.held.waitingOffline" "device" $.HeldView.Device}}{{end}}</span>{{else}}<input type="hidden" name="dr" value="{{.Path}}"><select name="da" aria-label="{{t "dlg.held.action"}}"><option value="">-</option>
 <option value="overwrite">{{t "dlg.held.overwrite"}}</option><option value="discard">{{t "dlg.held.discard"}}</option></select>{{end}}</td></tr>
-{{else}}<td class="mono">{{.Path}}</td>
+{{else}}<td class="mono"><a href="/folders/{{$.Folder.ID}}?dir={{$.Dir}}&amp;file={{.Path}}{{if $.Deleted}}&amp;deleted=1{{end}}" target="_blank" rel="noopener">{{.Path}}</a></td>
 <td>{{t (printf "held.kind.%s" .Kind)}}{{if ne .Kind "delete"}} · {{size .Size}} · {{time .Mtime}}{{end}}</td>
-<td class="num">#{{.BaseSeq}}</td>
+<td class="num">#{{.BaseSeq}}{{if .BaseTime}} · {{time .BaseTime}}{{end}}</td>
 <td>{{if not .CurSeq}}<span class="muted">{{t "dlg.held.noEntry"}}</span>{{else}}#{{.CurSeq}} · {{.CurDevice}} · {{time .CurTime}}{{if .CurGone}} · {{t "fo.deleted"}}{{end}} · {{if .Changed}}<span class="cnt warn">{{t "dlg.held.changed" "device" .CurDevice}}</span>{{else}}{{t "dlg.held.same"}}{{end}}{{end}}</td>
 <td>{{if .Waiting}}<span class="muted">{{if $.HeldView.Online}}{{t "dlg.held.waiting" "device" $.HeldView.Device}}{{else}}{{t "dlg.held.waitingOffline" "device" $.HeldView.Device}}{{end}}</span>{{else}}<input type="hidden" name="r" value="{{.Field}}"><select name="a" aria-label="{{t "dlg.held.action"}}"><option value="">-</option>
 <option value="upload"{{if not .CanUpload}} disabled{{end}}>{{t "dlg.held.upload"}}</option><option value="overwrite">{{t "dlg.held.overwrite"}}</option><option value="discard">{{t "dlg.held.discard"}}</option></select>

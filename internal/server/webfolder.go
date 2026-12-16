@@ -364,18 +364,18 @@ func (s *Server) restoreDir(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return fieldErr(s.folderPage, http.StatusBadRequest, "dlg-restore", "time", "err.timeFormat")
 	}
-	restored, failed, skipped, err := s.restoreDirAt(f.ID, p, at)
+	restored, failed, skipped, nSkipped, err := s.restoreDirAt(f.ID, p, at)
 	if err != nil {
 		return err
 	}
-	if p != "" && len(skipped) == 1 && skipped[0] == p { // the scope is one file, and the rules cover it
+	if p != "" && nSkipped == 1 && skipped[0] == p { // the scope is one file, and the rules cover it
 		return bad(http.StatusConflict, back, "err.restoreExcluded")
 	}
-	slog.Info("restore", "folder", f.Name, "path", p, "at", at, "restored", restored, "failed", failed, "skipped", len(skipped))
+	slog.Info("restore", "folder", f.Name, "path", p, "at", at, "restored", restored, "failed", failed, "skipped", nSkipped)
 	to := fmt.Sprintf("%s?dir=%s&restored=%d&failed=%d%s", back, url.QueryEscape(dir), restored, failed, keepDeleted(r))
-	if len(skipped) > 0 {
-		to += fmt.Sprintf("&skipped=%d", len(skipped))
-		for _, sp := range skipped[:min(len(skipped), previewMax)] {
+	if nSkipped > 0 {
+		to += fmt.Sprintf("&skipped=%d", nSkipped)
+		for _, sp := range skipped {
 			to += "&sk=" + url.QueryEscape(sp)
 		}
 	}
@@ -529,9 +529,7 @@ func (s *Server) wcOpen(data map[string]any, folder int64, rules []lockRow, p st
 	w := wcFor(rules, p)
 	if s.isFile(folder, p) {
 		data["WCFile"] = true
-		if w.InhMode == proto.ModeFree {
-			w.InhMode = proto.ModeSingle
-		}
+		w.asFile()
 	}
 	data["WCOpen"] = w
 }

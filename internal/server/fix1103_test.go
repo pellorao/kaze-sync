@@ -3,6 +3,7 @@ package server
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -95,7 +96,7 @@ func TestHistoryWithoutHTTP(t *testing.T) {
 		t.Fatalf("d/a = %q", got)
 	}
 	e.commit(f, e.op("d/a", 5, "third"))
-	restored, failed, _, err := e.s.restoreDirAt(f, "d", between)
+	restored, failed, _, _, err := e.s.restoreDirAt(f, "d", between)
 	if err != nil || restored != 2 || failed != 0 {
 		t.Fatalf("restoreDirAt: %d %d %v", restored, failed, err)
 	}
@@ -130,4 +131,51 @@ func readCurrent(t *testing.T, e *env, f int64, p string) string {
 		out = append(out, b...)
 	}
 	return string(out)
+}
+
+// A directory restore over many excluded files counts them and keeps only the first previewMax paths.
+func TestRestoreDirKeepsFewSkippedPaths(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	f := e.folder("Docs")
+	var first, second []proto.Op
+	for i := 0; i < previewMax+10; i++ {
+		first = append(first, e.op(fmt.Sprintf("d/f%03d.log", i), 0, "one"))
+	}
+	e.commit(f, first...)
+	between := e.clk.Now().Add(30 * time.Minute)
+	e.clk.Add(time.Hour)
+	for i := 0; i < previewMax+10; i++ {
+		second = append(second, e.op(fmt.Sprintf("d/f%03d.log", i), 1+int64(i), "two"))
+	}
+	e.commit(f, second...)
+	if _, err := e.s.db.Exec(`UPDATE folders SET rules='*.log' WHERE id=?`, f); err != nil {
+		t.Fatal(err)
+	}
+	restored, _, kept, n, err := e.s.restoreDirAt(f, "d", between)
+	if err != nil || restored != 0 || n != previewMax+10 || len(kept) != previewMax {
+		t.Fatalf("restored %d, skipped %d (kept %d paths), err %v", restored, n, len(kept), err)
+	}
+}
+
+// Once the quiet gap after the first burst has been seen, the import end is kept in the folder's meta, so the
+// restore dialog does not scan every row again.
+func TestImportEndIsCached(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	f := e.folder("Docs")
+	e.commit(f, e.op("a", 0, "x"))
+	end := e.clk.Now().Unix()
+	db := e.s.folderDBMust(t, f)
+	if got, err := importEnd(db, end); err != nil || got != 0 || MetaString(db, "import_end") != "" {
+		t.Fatalf("burst still going: %d %v %q", got, err, MetaString(db, "import_end"))
+	}
+	e.clk.Add(time.Hour)
+	now := e.clk.Now().Unix()
+	if got, err := importEnd(db, now); err != nil || got != end {
+		t.Fatalf("import end %d (want %d) %v", got, end, err)
+	}
+	if got := metaInt(db, "import_end"); got != end {
+		t.Fatalf("meta import_end = %d, want %d", got, end)
+	}
 }

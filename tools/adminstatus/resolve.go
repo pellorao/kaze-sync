@@ -135,21 +135,14 @@ func isNumber(s string) bool {
 
 // lookup finds the numeric id of a folder (by the names the bell shows) and of a device (by name).
 func (o resolveOpts) lookup(rep *report) (folder string, dev device, err error) {
-	switch {
-	case isNumber(o.Folder):
-		folder = o.Folder
-	default:
-		for _, n := range rep.Notices {
-			if n.Group == o.Folder && n.FolderID != "" {
-				if folder != "" && folder != n.FolderID {
-					return "", dev, fmt.Errorf("folder name %q is ambiguous (ids %s and %s): give its numeric id", o.Folder, folder, n.FolderID)
-				}
-				folder = n.FolderID
-			}
+	var pairs [][2]string
+	for _, n := range rep.Notices { // the names the bell shows
+		if n.FolderID != "" {
+			pairs = append(pairs, [2]string{n.FolderID, n.Group})
 		}
-		if folder == "" {
-			return "", dev, fmt.Errorf("no folder named %q among the bell's notices: give its numeric id", o.Folder)
-		}
+	}
+	if folder, err = folderIDIn(pairs, o.Folder); err != nil {
+		return "", dev, err
 	}
 	for _, d := range rep.Devices {
 		if d.Name == o.Device || d.ID == o.Device {
@@ -331,25 +324,21 @@ func planState(p plan, groups []heldGroup) string {
 // matched nothing or is still there, 2 when the server refused.
 func runResolve(c *http.Client, base string, rep *report, o resolveOpts, w io.Writer) int {
 	if err := o.validate(); err != nil {
-		fmt.Fprintln(w, "adminstatus:", err)
-		return 2
+		return refuse(w, err)
 	}
 	folder, dev, err := o.lookup(rep)
 	if err != nil {
-		fmt.Fprintln(w, "adminstatus:", err)
-		return 2
+		return refuse(w, err)
 	}
 	pageURL := base + "/folders/" + folder + "?held=" + dev.ID
 	page, err := pageOf(c, pageURL)
 	if err != nil {
-		fmt.Fprintln(w, "adminstatus:", err)
-		return 2
+		return refuse(w, err)
 	}
 	groups := parseHeld(page, folder)
 	plans, err := o.choose(groups)
 	if err != nil {
-		fmt.Fprintln(w, "adminstatus:", err)
-		return 2
+		return refuse(w, err)
 	}
 	fmt.Fprintf(w, "folder %s, device %s (id %s, online %v): %d held scope(s) in the dialog\n", folder, dev.Name, dev.ID, dev.Online, len(groups))
 	if len(plans) == 0 {
@@ -385,15 +374,10 @@ func runResolve(c *http.Client, base string, rep *report, o resolveOpts, w io.Wr
 		return 2
 	}
 	for _, p := range plans {
-		req, _ := http.NewRequest("POST", base+"/folders/"+folder+"/resolve", strings.NewReader(o.form(p).Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		req.Header.Set("Accept-Language", "en")
-		resp, err := c.Do(req)
+		resp, _, err := postForm(c, base+"/folders/"+folder+"/resolve", o.form(p))
 		if err != nil {
-			fmt.Fprintln(w, "adminstatus:", err)
-			return 2
+			return refuse(w, err)
 		}
-		resp.Body.Close()
 		if !accepted(resp) {
 			fmt.Fprintf(w, "adminstatus: the server refused the decision for %s: status %d\n", p.g.Scope, resp.StatusCode)
 			return 2
@@ -412,8 +396,7 @@ func runResolve(c *http.Client, base string, rep *report, o resolveOpts, w io.Wr
 			fmt.Fprintln(w, "adminstatus: the read ran past -wait:", err)
 			page, err = "", nil
 		} else if err != nil {
-			fmt.Fprintln(w, "adminstatus:", err)
-			return 2
+			return refuse(w, err)
 		}
 		left := 0
 		after := parseHeld(page, folder)

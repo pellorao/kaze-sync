@@ -130,3 +130,18 @@ func TestWindowsClientHasNoEntropyArray(t *testing.T) {
 		}
 	}
 }
+
+// A pre-release VERSION is refused at the start, before any binary is built.
+func TestReleaseRefusesPrereleaseVersion(t *testing.T) {
+	src := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(src, "internal/version"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "internal/version/VERSION"), []byte("1.2.3-rc1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := release(src, filepath.Join(t.TempDir(), "out"))
+	if err == nil || !strings.Contains(err.Error(), "invalid VERSION") {
+		t.Fatalf("want an invalid VERSION error before building, got %v", err)
+	}
+}

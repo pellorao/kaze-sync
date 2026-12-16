@@ -317,14 +317,10 @@ func collect(c *http.Client, base, pw, rename string) (*report, error) {
 
 // login posts the password; the session cookie stays in the client.
 func login(c *http.Client, base, pw string) error {
-	req, _ := http.NewRequest("POST", base+"/login", strings.NewReader(url.Values{"password": {pw}}.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept-Language", "en")
-	resp, err := c.Do(req)
+	resp, _, err := postForm(c, base+"/login", url.Values{"password": {pw}})
 	if err != nil {
 		return err
 	}
-	resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return errors.New("login refused: this IP is locked out after failed logins; wait and retry")
@@ -385,16 +381,11 @@ func renameDevice(c *http.Client, base string, rep *report, spec string) error {
 	if id == "" {
 		return fmt.Errorf("rename: no device named %q on the overview", old)
 	}
-	req, _ := http.NewRequest("POST", base+"/devices/"+id+"/rename", strings.NewReader(url.Values{"name": {name}}.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept-Language", "en")
-	resp, err := c.Do(req)
+	resp, b, err := postForm(c, base+"/devices/"+id+"/rename", url.Values{"name": {name}})
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
 	if !accepted(resp) {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		msg := ""
 		if m := fieldErrRe.FindSubmatch(b); m != nil {
 			msg = ": " + html.UnescapeString(string(m[1]))

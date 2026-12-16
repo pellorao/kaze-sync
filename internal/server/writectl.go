@@ -146,8 +146,14 @@ func ownerCheck(q *sql.Tx, rules []lockRow, sc wcScope, devID int64, device stri
 // inWindow: the write of dev made at created is another device's and arrived less than window seconds ago. A clock
 // that went back (negative age) counts as passed (design 2.8.3).
 func inWindow(dev, device string, created, now, window int64) bool {
+	return dev != device && dev != excludedDevice && windowOpen(created, now, window)
+}
+
+// windowOpen: a write made at created is less than window seconds old at now. created > now (the clock went back)
+// means the window has passed.
+func windowOpen(created, now, window int64) bool {
 	age := now - created
-	return dev != device && dev != excludedDevice && age >= 0 && age < window
+	return age >= 0 && age < window
 }
 
 // setWC sets the mode of path in a folder in one transaction (design 2.8.10); mode "inherit" removes the setting. It

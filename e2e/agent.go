@@ -25,14 +25,14 @@ type agent struct {
 	stateWin string // the Windows spelling of state
 }
 
-func (a *agent) environ(extra ...string) []string {
+func (a *agent) environ() []string {
 	env := append(os.Environ(), a.env...)
 	if a.windows {
 		env = append(env, "LOCALAPPDATA="+a.stateWin, "WSLENV=LOCALAPPDATA")
 	} else {
 		env = append(env, "XDG_STATE_HOME="+a.state)
 	}
-	return append(env, extra...)
+	return env
 }
 
 func (a *agent) enroll(server, code, fingerprint string) error {
