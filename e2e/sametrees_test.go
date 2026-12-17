@@ -1,8 +1,10 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -38,5 +40,24 @@ func TestSideDiff(t *testing.T) {
 	want := "; only on Linux: [only-l]; only on Windows: [only-w1, only-w2]"
 	if got := sideDiff(a, b); got != want {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestWalkSyncedSkipsMarkers(t *testing.T) {
+	root := t.TempDir()
+	for _, p := range []string{"a", "d/b", ".syncroot", "d/.syncpart-x"} {
+		os.MkdirAll(filepath.Dir(filepath.Join(root, p)), 0o755)
+		os.WriteFile(filepath.Join(root, p), []byte("x"), 0o644)
+	}
+	var got []string
+	err := walkSynced(root, func(p, rel string, e fs.DirEntry) error {
+		got = append(got, rel)
+		return nil
+	})
+	if err != nil || strings.Join(got, ",") != "a,d/b" {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	if !isMarker(".syncroot") || !isMarker(".syncpart-1") || isMarker("a") {
+		t.Fatal("isMarker")
 	}
 }

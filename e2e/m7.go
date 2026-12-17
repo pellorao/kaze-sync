@@ -40,13 +40,7 @@ type fileInfo struct {
 
 func treeInfo(root string) (map[string]fileInfo, error) {
 	out := map[string]fileInfo{}
-	err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
-		if err != nil || e.IsDir() {
-			return err
-		}
-		if n := e.Name(); n == ".syncroot" || strings.HasPrefix(n, ".syncpart-") {
-			return nil
-		}
+	err := walkSynced(root, func(p, rel string, e fs.DirEntry) error {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return err
@@ -55,8 +49,7 @@ func treeInfo(root string) (map[string]fileInfo, error) {
 		if err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(root, p)
-		out[filepath.ToSlash(rel)] = fileInfo{sumOf(b), fi.Mode().Perm()&0o100 != 0, fi.ModTime().Unix()}
+		out[rel] = fileInfo{sumOf(b), fi.Mode().Perm()&0o100 != 0, fi.ModTime().Unix()}
 		return nil
 	})
 	return out, err
@@ -294,10 +287,7 @@ func (d *driver) listLinks(kind string) ([]folderLink, error) {
 func distinctBlocks(roots ...string) (int, error) {
 	set := map[[32]byte]bool{}
 	for _, root := range roots {
-		err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
-			if err != nil || e.IsDir() || e.Name() == ".syncroot" || strings.HasPrefix(e.Name(), ".syncpart-") {
-				return err
-			}
+		err := walkSynced(root, func(p, rel string, e fs.DirEntry) error {
 			b, err := os.ReadFile(p)
 			for off := 0; off < len(b); off += proto.BlockSize {
 				set[sha256.Sum256(b[off:min(off+proto.BlockSize, len(b))])] = true
@@ -486,20 +476,7 @@ func (m *m4) backup() error {
 func (m *m4) m7Scenarios() {
 	d := m.d
 	if !d.step("M7 setup: folder m7a on both clients", func() error {
-		id, err := d.web.newFreeFolder("m7a")
-		if err != nil {
-			return err
-		}
-		m.ids["m7a"] = id
-		os.MkdirAll(m.lroot("m7a"), 0o755)
-		os.MkdirAll(m.wroot("m7a"), 0o755)
-		if err := d.web.mapFolder(m.linID, id, m.lroot("m7a"), true); err != nil {
-			return err
-		}
-		if err := d.web.mapFolder(m.winID, id, m.winWin+`\m7a`, true); err != nil {
-			return err
-		}
-		return waitHave("the markers", m.lroot("m7a")+"/.syncroot", m.wroot("m7a")+"/.syncroot")
+		return m.newSharedFolder("m7a")
 	}) {
 		return
 	}
