@@ -16,7 +16,7 @@ func listDir(dir string) []string {
 	var out []string
 	es, _ := os.ReadDir(dir)
 	for _, e := range es {
-		if n := e.Name(); n != ".syncroot" && !strings.HasPrefix(n, ".syncpart-") {
+		if n := e.Name(); !isMarker(n) {
 			out = append(out, n)
 		}
 	}
@@ -247,20 +247,7 @@ func (m *m4) lockedFile() error {
 func (m *m4) m6Scenarios() {
 	d := m.d
 	if !d.step("M6 setup: folder m6a", func() error {
-		id, err := d.web.newFreeFolder("m6a")
-		if err != nil {
-			return err
-		}
-		m.ids["m6a"] = id
-		os.MkdirAll(m.lroot("m6a"), 0o755)
-		os.MkdirAll(m.wroot("m6a"), 0o755)
-		if err := d.web.mapFolder(m.linID, id, m.lroot("m6a"), true); err != nil {
-			return err
-		}
-		if err := d.web.mapFolder(m.winID, id, m.winWin+`\m6a`, true); err != nil {
-			return err
-		}
-		return waitHave("the markers", m.lroot("m6a")+"/.syncroot", m.wroot("m6a")+"/.syncroot")
+		return m.newSharedFolder("m6a")
 	}) {
 		return
 	}

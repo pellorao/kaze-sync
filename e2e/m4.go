@@ -69,47 +69,40 @@ func until(what string, timeout time.Duration, f func() (bool, error)) (time.Dur
 // over 9P, slowed down the very clients it waited for).
 func sizes(root string) (map[string]int64, error) {
 	out := map[string]int64{}
-	err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if e.IsDir() {
-			return nil
-		}
-		if n := e.Name(); n == ".syncroot" || strings.HasPrefix(n, ".syncpart-") {
-			return nil
-		}
+	err := walkSynced(root, func(p, rel string, e fs.DirEntry) error {
 		info, err := e.Info()
 		if err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(root, p)
-		out[filepath.ToSlash(rel)] = info.Size()
+		out[rel] = info.Size()
 		return nil
 	})
 	return out, err
 }
 
+// isMarker reports whether a file name is the folder marker or a partial download, which no comparison counts.
+func isMarker(name string) bool { return name == ".syncroot" || strings.HasPrefix(name, ".syncpart-") }
+
+// walkSynced calls fn for every synced file below root (path, slash-separated path relative to root, entry).
+func walkSynced(root string, fn func(p, rel string, e fs.DirEntry) error) error {
+	return filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() || isMarker(e.Name()) {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		return fn(p, filepath.ToSlash(rel), e)
+	})
+}
+
 // tree maps the relative path of every synced file below root to the hash of its content.
 func tree(root string) (map[string]string, error) {
 	out := map[string]string{}
-	err := filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if e.IsDir() {
-			return nil
-		}
-		if n := e.Name(); n == ".syncroot" || strings.HasPrefix(n, ".syncpart-") {
-			return nil
-		}
+	err := walkSynced(root, func(p, rel string, e fs.DirEntry) error {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(b)
-		rel, _ := filepath.Rel(root, p)
-		out[filepath.ToSlash(rel)] = hex.EncodeToString(sum[:])
+		out[rel] = sumOf(b)
 		return nil
 	})
 	return out, err
@@ -673,4 +666,23 @@ func (m *m4) idle() error {
 	}
 	log.Print("idle measured")
 	return nil
+}
+
+// newSharedFolder creates the free folder n and maps it on both clients, then waits for both markers.
+func (m *m4) newSharedFolder(n string) error {
+	d := m.d
+	id, err := d.web.newFreeFolder(n)
+	if err != nil {
+		return err
+	}
+	m.ids[n] = id
+	os.MkdirAll(m.lroot(n), 0o755)
+	os.MkdirAll(m.wroot(n), 0o755)
+	if err := d.web.mapFolder(m.linID, id, m.lroot(n), true); err != nil {
+		return err
+	}
+	if err := d.web.mapFolder(m.winID, id, m.winWin+`\`+n, true); err != nil {
+		return err
+	}
+	return waitHave("the markers", m.lroot(n)+"/.syncroot", m.wroot(n)+"/.syncroot")
 }

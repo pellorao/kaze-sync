@@ -210,20 +210,7 @@ func (m *m4) m5Scenarios() {
 	d := m.d
 	for _, n := range []string{"m5a", "m5b"} {
 		if !d.step("M5 setup: folder "+n, func() error {
-			id, err := d.web.newFreeFolder(n)
-			if err != nil {
-				return err
-			}
-			m.ids[n] = id
-			os.MkdirAll(m.lroot(n), 0o755)
-			os.MkdirAll(m.wroot(n), 0o755)
-			if err := d.web.mapFolder(m.linID, id, m.lroot(n), true); err != nil {
-				return err
-			}
-			if err := d.web.mapFolder(m.winID, id, m.winWin+`\`+n, true); err != nil {
-				return err
-			}
-			return waitHave("the markers", m.lroot(n)+"/.syncroot", m.wroot(n)+"/.syncroot")
+			return m.newSharedFolder(n)
 		}) {
 			return
 		}
