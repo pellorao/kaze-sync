@@ -2,7 +2,7 @@
 <div class="head"><div class="crumbs"><a href="/">{{t "nav.overview"}}</a><span class="sep">/</span><span>{{.Device.Name}}</span></div>
 <span data-live="dev-state"><span class="tag {{if .Head.Online}}ok{{end}}"><span class="dot{{if .Head.Online}} ok{{end}}"></span>{{if .Head.Online}}{{t "st.online"}}{{else}}{{t "st.offlineDev"}}{{end}}</span></span>
 <span class="sp"></span>
-<button type="button" class="btn ghost" data-menu="dev-head" aria-label="{{t "dev.actions"}}" aria-haspopup="menu">{{icon "more"}}</button></div>
+<button type="button" class="btn ghost" data-menu="dev-head" aria-label="{{t "dev.actions"}}" aria-haspopup="menu" aria-expanded="false">{{icon "more"}}</button></div>
 <div data-live="dev-info"><p class="sub"><span>{{.Device.OS}}</span>
 <span class="dot-sep">{{t "dev.client"}} {{.Head.Version}}{{if .Head.TooOld}} <span class="st-err">{{t "st.tooOld"}}</span>{{end}}</span>
 <span class="dot-sep">{{if eq .Head.ConfigState "-"}}{{t "dev.configUnknown"}}{{else}}{{t "dev.config" "state" (cfg .Head.ConfigState)}}{{end}}</span>
@@ -18,7 +18,7 @@
 {{range .Mappings}}<tr data-folder="{{.FolderID}}" data-name="{{.Folder}}" data-path="{{.Path}}"{{if .Adopt}} data-adopt="1"{{end}}{{if .Locks}} data-locks="{{.Locks}}"{{end}}>
 <td><a href="/folders/{{.FolderID}}">{{icon "folder"}} {{.Folder}}</a><span class="sm-meta mono">{{.Path}}</span></td><td class="hide-sm mono small">{{.Path}}</td><td class="hide-sm">{{if .Adopt}}{{t "common.yes"}}{{else}}{{t "common.no"}}{{end}}</td>
 <td>{{if .Locks}}<div class="lockn"><span class="tag lock">{{icon "lock"}}{{t "dev.locks" "n" .Locks}}</span></div>{{end}}{{if .Held}}<div class="lockn"><a class="tag err" href="/folders/{{.FolderID}}?held={{$.Device.ID}}">{{icon "warn"}}{{t "dev.held" "n" .Held}}</a></div>{{end}}{{if .Reported}}<div class="stat"><span class="{{stClass .State}}">{{stText .State}}</span>{{if or .PendingUp .PendingDown}}<span class="muted updown">{{icon "up"}}<span class="sr">↑</span>{{.PendingUp}} {{icon "down"}}<span class="sr">↓</span>{{.PendingDown}}</span>{{end}}<span class="muted num small">{{time .Synced}}</span>{{if .Errors}}<span class="cnt err">{{icon "err"}}{{.Errors}}</span>{{end}}{{if .Warnings}}<span class="cnt warn">{{icon "warn"}}{{.Warnings}}</span>{{end}}</div>{{else}}<span class="muted">{{t "dev.unreported"}}</span>{{end}}</td>
-<td class="act"><button type="button" class="more" data-menu="map-row" aria-label="{{t "dev.mapActions" "name" .Folder}}" aria-haspopup="menu">{{icon "more"}}</button></td></tr>
+<td class="act"><button type="button" class="more" data-menu="map-row" aria-label="{{t "dev.mapActions" "name" .Folder}}" aria-haspopup="menu" aria-expanded="false">{{icon "more"}}</button></td></tr>
 {{else}}<tr><td colspan="5" class="muted">{{t "dev.noMaps"}}</td></tr>{{end}}
 </tbody></table></div>
 </section>

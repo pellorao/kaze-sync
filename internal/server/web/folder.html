@@ -5,7 +5,7 @@
 <span class="sp"></span>
 <a class="toggle{{if .Deleted}} on{{end}}" role="switch" aria-checked="{{if .Deleted}}true{{else}}false{{end}}" href="/folders/{{.Folder.ID}}?{{if .Dir}}dir={{.Dir}}{{end}}{{if not .Deleted}}{{if .Dir}}&amp;{{end}}deleted=1{{end}}"><span class="sw"></span>{{t "fo.showDeleted"}}</a>
 {{if not .Dir}}<button type="button" class="btn" data-dialog="dlg-rules">{{icon "rules"}}{{t "fo.rules"}}{{if .RuleCount}} <span class="n">{{.RuleCount}}</span>{{end}}</button>{{end}}
-<button type="button" class="btn ghost" data-menu="folder-head" data-maps="{{.Mapped}}" data-path="{{.Dir}}"{{template "wc-data" .WCHere}} aria-label="{{t "fo.actions"}}" aria-haspopup="menu">{{icon "more"}}</button></div>
+<button type="button" class="btn ghost" data-menu="folder-head" data-maps="{{.Mapped}}" data-path="{{.Dir}}"{{template "wc-data" .WCHere}} aria-label="{{t "fo.actions"}}" aria-haspopup="menu" aria-expanded="false">{{icon "more"}}</button></div>
 <p class="sub">{{if .Mapped}}<span class="devn" tabindex="0" data-tip="devs-tip" aria-describedby="devs-tip">{{t "fo.devices" "n" .Mapped}}<span class="tip-c" id="devs-tip" hidden><span class="tp">{{names .Devs}}</span></span></span>{{else}}<span>{{t "fo.noMapped"}}</span>{{end}}
 <span class="dot-sep num">{{t "fo.nFiles" "n" .Files}}</span><span class="dot-sep num">{{size .Bytes}}</span>
 {{if not .Dir}}<span class="dot-sep">{{template "folder-state" .}}</span>{{end}}
@@ -25,7 +25,7 @@
 {{if and (or .Size .Time) (not .Unsynced) (not (and .IsDir .Gone))}}<div class="sm-meta">{{if not .Gone}}{{size .Size}} · {{time .Time}}{{else}}{{tm "fo.deletedAt" "time" (time .Time)}}{{end}}</div>{{end}}</td>
 <td class="size">{{if and (not .Gone) (not .Unsynced)}}{{size .Size}}{{end}}</td>
 <td class="time">{{if and (not .Unsynced) (not (and .IsDir .Gone))}}{{if .Gone}}{{tm "fo.deletedAt" "time" (time .Time)}}{{else}}{{time .Time}}{{end}}{{end}}</td>
-<td class="act"><button type="button" class="more" data-menu="row" aria-label="{{t "fo.rowActions" "name" .Name}}" aria-haspopup="menu">{{icon "more"}}</button></td></tr>
+<td class="act"><button type="button" class="more" data-menu="row" aria-label="{{t "fo.rowActions" "name" .Name}}" aria-haspopup="menu" aria-expanded="false">{{icon "more"}}</button></td></tr>
 {{end}}
 </tbody></table></div>
 {{else}}<div class="empty">{{if and (not .Dir) (not .Mapped)}}{{t "fo.emptyUnmapped"}}{{else if .Deleted}}{{t "fo.emptyDeleted"}}{{else}}{{t "fo.empty"}}{{end}}</div>{{end}}

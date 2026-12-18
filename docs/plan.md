@@ -197,11 +197,11 @@ M3 内的产品代码 (约 30): 健康检查端点 `/healthz`, `--no-autostart`.
 - 仓库布局: `cmd/kaze-syncd`, `cmd/kaze-syncc`, `internal/server` (含 `web/` 模板与静态文件), `internal/client` (引擎内核, 扫描, 拉取, agent 循环, `fs`, `place`, `watch`), `internal/ignore`, `internal/blobstore`, `internal/proto` (协议类型, 块大小, 路径规则), `e2e/` (含 `e2e/vm/`), `tools/` (`adminstatus`, `fontsubset`, `pubcheck`, `release`, `statecopy`). 不预设其他层次.
 - Linux 单元测试: WSL 中 `go test ./...` (差分测试需要 `git`). 开发中按改动范围跑相关的包或用例 (`go test ./internal/server/...`, `-run`); 改了客户端, 协议或共用包时才在交付前再跑一次全量 (里程碑中途的分步交付也一样; 只有提交可以等相关测试, 见本节最后一条) (客户端的端到端测试最耗时).
 - 全量测试的资源量 (2026-11-07 在 WSL 实测, `TMPDIR=/tmp` 即 tmpfs): `go test ./... -count=1` 对块设备共写约 34 MB (`internal/client` 约 29 MB, `internal/server` 约 2 MB, 其余各包不足 1 MB), 另有约 7 MB 换出到 swap; `t.TempDir` 在 tmpfs 上, 峰值约 0.35 GB. 内存: 修复前 `internal/client` 的 `TestCrashAtEveryCall` (当时的全规模设置) 单进程 RSS 峰值约 10.3 GB, `TestSimulation` (1000 seed) 约 4.5 GB, 原因是 `testing` 把已执行的 `t.Cleanup` 闭包留在子测试的清理列表里, 闭包经服务端时钟 (`sim.srvNow`) 钉住整个模拟, 并行子测试结束后模拟 (含每次重新解析的 HTML 模板和内存文件系统) 一直不释放; 现在清理闭包用 `cleanupOnce` 注册 (执行后放手), 两者峰值分别约 0.40 GB 和 0.37 GB, 耗时不变 (约 1 分 50 秒和 1 分 6 秒, 32 线程). 新测试里注册会捕获模拟或环境的清理时用 `cleanupOnce`, 不直接用 `t.Cleanup`. `TMPDIR` 不放在 `/home` 下 (`TestInstallOnOtherLinux` 需要 ProtectHome 生效, 且会把 tmpfs 上的写入变成真实写盘).
-- Windows 单元测试: 在 WSL 中 `GOOS=windows go test -c -o <Windows 磁盘上的目录>/x.test.exe ./internal/...`, 再经互操作运行, 使其临时目录位于 NTFS. 可执行文件不受 PowerShell 执行策略限制.
+- Windows 单元测试: 在 WSL 中 `GOOS=windows go test -c -o <Windows 磁盘上的目录>/ ./internal/...` (多个包时 `-o` 必须是目录, 每个包生成一个 `<包名>.test.exe`; 只测一个包时可写 `-o <目录>/x.test.exe ./internal/某包`), 再经互操作运行, 使其临时目录位于 NTFS. 可执行文件不受 PowerShell 执行策略限制.
 - 服务端二进制: `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ./cmd/kaze-syncd`.
 - 端到端: `go run ./e2e -config <path>`.
 - 默认 `go test` 里仿真与崩溃点扫描是缩小规模 (16 个种子 x 60 步, 崩溃点 1 个脚本 x 8 步); 设计要求的全规模 (1000 种子, 数百步) 用深度运行: `SIM_SEEDS=1000 SIM_STEPS=300 SIM_SCRIPTS=5 SIM_CRASH_STEPS=70 go test ./internal/client -count=1` (约 2800 CPU 秒, 不与其他测试同时跑), 每个里程碑结束, 发版前和每周测试清理时各跑一次. "全量测试的资源量"一条的内存与耗时数字是缩小规模之前的实测.
 - 单端范围的有界穷举 `TestModelCheckSingleWriter` (`internal/client/sim_mc_test.go`, 2 台设备 x 1 个单端范围, 每个脚本的每个 HTTP 请求前后各崩溃一次) 默认每台 1 步 (54 个脚本, 不到 1 秒); 深度运行 `MC_STEPS=2` (1834 个脚本) 与 `MC_STEPS=3` (约 15.5 万个脚本, 单进程会超过 go test 默认的 10 分钟超时, 要加 `-timeout` 或用 `MC_SHARD=i/n` 分到 n 个进程并行; 进程内固定 4 个 worker, 更多只会争 SQLite 的锁), 在上一条的同样时机跑. 每台 4 步约 1500 万个脚本, 在真实代码上跑不完.
-- 每个里程碑结束时: 全量单元与模拟测试全绿, 端到端场景通过, 提交一次 (里程碑内的分步可小步提交, 提交前先跑相关测试; 全量测试与端到端留到里程碑完成时).
+- 每个里程碑结束时: 全量单元与模拟测试全绿, 端到端场景通过, 提交一次 (里程碑内的分步可小步提交, 提交前先跑相关测试; 只有提交可以把全量测试与端到端留到里程碑完成时, 交付前的全量测试仍按"开发与验证方式"第二条).
 
 计划层面没有待决问题 (原 E1 随虚拟机改由另一项工作构建而取消, E2 原为 systemd 相关问题, 已由 M8 的设计取代).
