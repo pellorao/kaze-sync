@@ -368,7 +368,7 @@ const mcStable = time.Hour
 const mcWorkers = 4
 
 // Over 100 ms: every script of the bound runs against the real engine and server (see the file comment). The default
-// is 1 step per device; MC_STEPS=2 and 3 are the deep runs of docs/plan.md. 4 steps per device, about 15 million
+// is 1 step per device; MC_STEPS=2 and 3 are the deep runs of docs/agents/deep-tests.md. 4 steps per device, about 15 million
 // scripts before the crash runs, is out of reach on the real code.
 func TestModelCheckSingleWriter(t *testing.T) {
 	oneWorker(t)

@@ -1,13 +1,21 @@
 # kaze-sync
 
-Self-hosted file sync service: the server `kaze-syncd` on OpenWrt or regular Linux (systemd, OpenRC), and the clients `kaze-syncc` for Windows and Linux. The design is in `docs/design.md`, and the implementation plan and verification method are in `docs/plan.md`. Before starting work read the sections "首要目标" and "轻量原则" of `docs/design.md` plus the design and plan sections that concern your task (find them with `grep`), then go by the actual code. If this machine has private rules of its own, read them too.
+Self-hosted file sync service: the server `kaze-syncd` on OpenWrt or regular Linux (systemd, OpenRC), and the clients `kaze-syncc` for Windows and Linux. The design is in `docs/design.md` and the implementation plan in `docs/plan.md`; both are Simplified Chinese. Before starting work read the sections "首要目标" and "轻量原则" of `docs/design.md` plus the design and plan sections that concern your task (find them with `grep`), then go by the actual code. If this machine has private rules of its own, read them too.
 
-- **Primary goal: low CPU, low memory, low traffic**: this is the biggest distinguishing feature of this project. Design and implementation make their trade-offs for it first. The server targets a machine with 512 MB of memory. Details are in the section "首要目标" at the start of `docs/design.md`.
+Rules that apply to every task:
+
+- **Primary goal: low CPU, low memory, low traffic**: this is the biggest distinguishing feature of this project. Design and implementation make their trade-offs for it first. The server targets a machine with 512 MB of memory. Details are in the section "首要目标" at the start of `docs/design.md`. In each milestone measure the resident memory, idle CPU and sync traffic of both ends and record the result in the verification report; when a new feature clearly increases any of them, discuss it with the maintainer first.
 - **Lightweight principle**: every feature, page, command, configuration item and table must be directly required by one of the user needs listed in the section "轻量原则" of `docs/design.md`; otherwise it is not built. A problem that one mechanism can solve does not get two.
 - **Settle the design before building**: before changing the design (protocol, table structure, conflict and version semantics, security), discuss it with the maintainer and update `docs/design.md`. Milestone content follows `docs/plan.md`.
-- **Verification**: follow "开发与验证方式" in `docs/plan.md` (which tests to run during development, before delivery and at the end of a milestone, and how to run the NTFS tests).
-- **Pre-publication check**: `go run ./tools/pubcheck` runs in the release flow (`docs/operations.md` "发布与版本号"); fix every hit it reports. It catches personal notes, local machine paths and private project names.
-- **Temporary files**: put them in `.tmp/` inside the repository (already ignored by Git), and delete them once they are no longer needed. Test `TMPDIR` is the exception: see "开发与验证方式" in `docs/plan.md`.
-- **Document language**: Simplified Chinese, with ASCII punctuation, consistent with the existing documents (user documents are excepted, see the next item). Code comments follow English. Agent rule files (`AGENTS.md`) are English.
-- **User documents**: the root `README.md`, `README.zh-CN.md`, `CHANGELOG.md`, `RELEASE-NOTES.md` and the documents under `docs/manuals/` are for end users. Each has one English and one Simplified Chinese version, English by default: `X.md` is English and `X.zh-CN.md` is Simplified Chinese. Below the main title of each, a link switches to the other language. The content stays in sync: when one is changed, the other is changed in the same commit. The Chinese version does not mix in English sentences (commands, paths, identifiers and the original text on the Web UI are excepted). Other documents (`docs/design.md`, `docs/plan.md`, `docs/operations.md`, etc.) get no English version and remain Simplified Chinese only.
-- **Versioning and release**: every release follows "发布与版本号" in `docs/operations.md` (digit-bump rules, tag format, single version source).
+- **Pre-publication check**: `go run ./tools/pubcheck` runs in the release flow (`docs/agents/release.md`); fix every hit it reports. It catches personal notes, local machine paths and private project names.
+- **Temporary files**: put them in `.tmp/` inside the repository (already ignored by Git), and delete them once they are no longer needed. Test `TMPDIR` is the exception: see `docs/agents/development.md`.
+
+Read the rule document before the task it names:
+
+| Before | Read |
+|---|---|
+| writing or running tests, building, committing code, changing the Go version | `docs/agents/development.md` |
+| a milestone end, a release, or the periodic test cleanup (deep simulation and model-check runs) | `docs/agents/development.md` and `docs/agents/deep-tests.md` |
+| a release: version number, changelog, release notes, tag, `tools/release` | `docs/agents/release.md` |
+| writing or changing a document, Web UI text or a translation | `docs/agents/documents.md` |
+| running `tools/adminstatus` or the e2e `-wc` drill against a live server | `docs/agents/server-tools.md` |

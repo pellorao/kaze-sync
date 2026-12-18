@@ -1,5 +1,5 @@
 // Package version holds the one version number of kaze-sync (Semantic Versioning, MAJOR.MINOR.PATCH). The file VERSION
-// is embedded at build time into both binaries; a release raises it (docs/operations.md, "Release").
+// is embedded at build time into both binaries; a release raises it (docs/agents/release.md).
 package version
 
 import (
