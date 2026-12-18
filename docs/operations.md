@@ -122,15 +122,7 @@ kaze-syncd export DIR [--data DIR] [--folder NAME|ID] [--at "2026-11-02 12:00[:0
 
 ## 发布与版本号
 
-版本号遵循 Semantic Versioning (`MAJOR.MINOR.PATCH`), 只有一个来源: `internal/version/VERSION` (构建时嵌入, 服务端和客户端共用). 它显示在管理页左上角 `Kaze Sync <版本号>` (登录页不显示, 未登录的人不必知道版本), 也可用 `kaze-syncd --version` 和 `kaze-syncc --version` 查看. 在本工程里 "发布" 就是部署到正式服务端的那次构建, 每次发布变更版本号:
-
-- 升哪一位: 功能调整 (含行为变化, 结构迁移) 升 MINOR 并把 PATCH 归零; 只修 bug 升 PATCH; MAJOR 只在用户决定时升, 不因不兼容变化自动升. 已发布的版本号不改.
-- 流程: 改 `VERSION` -> 把 `CHANGELOG.md` / `CHANGELOG.zh-CN.md` 的 "Unreleased" / "未发布" 一节改为 `## X.Y.Z - YYYY-MM-DD` 并补全, 重写 `RELEASE-NOTES.md` / `RELEASE-NOTES.zh-CN.md` (标题 `# kaze-sync X.Y.Z release notes` / `# kaze-sync X.Y.Z 发布说明`; 旧版本的发布说明留在它的 tag 里) -> `go run ./tools/pubcheck` (改掉它报的每一处, 见 AGENTS.md) -> `go test ./internal/version` (核对 `VERSION` 与四份文档最新一条一致) 和相应的全部测试 -> 提交 -> 打 tag `X.Y.Z` (裸版本, 不带 `v`; GitHub Release 标题同样用 `X.Y.Z`; 0.8.1 及之前已发布的 `vX.Y.Z` tag 不改) -> 按 "每次发布" 一段运行 `go run ./tools/release` 打包, 再用打包出的安装程序部署 (见 "部署" 和 "升级") -> 部署后核对 (服务状态, 日志, 抽查一次恢复, `kaze-test` 测试专用文件夹的双向同步 (映射路径见本仓库之外的本机工程规则文档); 登录后的页面左上角显示新版本号, 登录页不显示 (静态资源不含版本号), 不用登录就能核对的是服务端二进制的 sha256 和 `--version` 输出).
-- 两次发布之间的提交不改 `VERSION`; 它们的用户可见改动先记在 changelog 的 "Unreleased" 一节.
-
-每次发布在 tag 对应的源码根目录运行 `go run ./tools/release`, 按 `internal/version/VERSION` 生成 `dist/X.Y.Z/` (Git 忽略): `kaze-sync-X.Y.Z-linux-amd64.tar.gz` 含服务端与客户端, `kaze-sync-X.Y.Z-windows-amd64.zip` 含客户端及无窗口 agent, 以及三个安装程序 (设计 9.5): `kaze-sync-server-X.Y.Z-linux-amd64.sh` (服务端, 随带两个客户端安装包), `kaze-sync-client-X.Y.Z-linux-amd64.sh`, `kaze-sync-client-X.Y.Z-windows-amd64-setup.exe`, 另附 `SHA256SUMS` (含全部五个文件). 构建顺序是先客户端二进制, 再客户端安装包, 最后服务端安装程序; 安装程序同样可重现. 发版测试检查 agent exe 的 PE 子系统为 2, 并在 dash 下用假载荷跑 sh 外壳. 使用本机 Go 工具链与已缓存模块, 缺依赖即停止, 不联网下载; 首次运行 `go run` 本身也可设置 `GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off`.
-构建固定 `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false` 和链接参数, 归档按文件名排序并固定时间戳及权限; 同一源码与同一 Go 工具链可重编后比对 `SHA256SUMS` (校验用 `sha256sum -c SHA256SUMS`). 旧 tag 可用 `go run ./tools/release -source <源码目录> -out <产物目录>` 补包.
-命令最后仅打印带 `--verify-tag` 的 `gh release create` 上传命令, 不执行, 并删掉按版本号排在最新两版之前的 `dist/X.Y.Z` (旧的 `dist/vX.Y.Z` 同样处理) (只在用默认输出目录时; 用 `gh release view` 查到 GitHub 上没有对应 release 的版本保留并提示, 查不到 (无 `gh`, 无网络) 也保留); 维护者核对后将包与校验和上传到公开 GitHub 仓库的 Releases, 本地 `dist/` 不提交. 部署使用这次打包的二进制.
+版本号遵循 Semantic Versioning (`MAJOR.MINOR.PATCH`), 只有一个来源: `internal/version/VERSION` (构建时嵌入, 服务端和客户端共用). 它显示在管理页左上角 `Kaze Sync <版本号>` (登录页不显示, 未登录的人不必知道版本), 也可用 `kaze-syncd --version` 和 `kaze-syncc --version` 查看. 升版规则, 发布流程和打包 (`go run ./tools/release`) 见 `docs/agents/release.md`.
 
 ## 升级
 
@@ -159,12 +151,12 @@ go run ./tools/adminstatus VERB [-yes] ...   # VERB: device-add, device-revoke, 
 - 密码只从密码文件读 (`-pwfile` 改路径; 文件必须是普通文件且权限为 0600, 否则拒绝), 不进命令行, 环境变量, 输出或日志. `-setup` 在终端上关闭回显.
 - 证书: 本地 CA 模式用 `-ca` 给出 `kaze-syncd ca --export -` 导出的 CA 证书; 自签名用 `-fp` 钉住证书指纹; 都不给则按系统信任库. `-url`, `-fp`, `-ca` 也可由 `KAZE_STATUS_URL`, `KAZE_STATUS_FP`, `KAZE_STATUS_CA` 提供.
 - 检查项 (任何一项不过则退出码 1 并在结果里列出): 设备离线, 设备被标 "版本过旧", `-expect` 给出时服务端或任一设备版本不符, 通知接口读不出, 订阅失效 (`gone`) 或最近一次推送状态不是 2xx. 无法登录或读取为退出码 2 (密码错误会计入登录失败锁定, 脚本不重试).
-- `-rename OLD=NEW`: 立即提交, 不预演, 只在用户批准后使用. 登录后先把总览上名为 `OLD` 的设备改名为 `NEW` (与设备页的 "设备改名" 同一个表单, design 2.5), 再按上面检查并打印; 名字不合规或重名时退出码 2, 并给出页面上的错误. 给不开浏览器又不能把密码交给别人的场合用 (例如由自动化代管理员改名).
+- `-rename OLD=NEW`: 立即提交, 不预演. 登录后先把总览上名为 `OLD` 的设备改名为 `NEW` (与设备页的 "设备改名" 同一个表单, design 2.5), 再按上面检查并打印; 名字不合规或重名时退出码 2, 并给出页面上的错误. 给不开浏览器又不能把密码交给别人的场合用 (例如由自动化代管理员改名).
 - `-resolve`: 替设备处理它冻结的待处理改动 (写入控制, design 2.8.11), 即铃铛里 "Handle..." 那条的对话框. 提交的是对话框同一个表单 (`POST /folders/{id}/resolve`), 服务端没有第二个入口. `-folder` 是文件夹 id 或铃铛里显示的名字, `-device` 是设备名或 id, `-action` 是 `discard`, `overwrite` 或 `upload`. 范围二选一: `-scope` 给待处理范围 (如 `d:PROJ-X`, 或对话框里显示的路径 `/proj-x`), 动作对该范围内服务端自读页面起没变过的全部改动生效 (读页面之后该范围的待处理清单只要有任何变化, 服务端就整个拒绝这次提交, 不做部分生效, 见 design 2.8.11; 对话框的整范围按钮, 没有整范围的 `upload`); `-path` 给一个文件或目录, 只对其下的改动逐行处理 (`upload` 只能这样用, 且该行的上传在页面上要可选). 两项都不给就拒绝: 不会一次决定设备的全部待处理. 对话框只画了一部分行 (按目录折叠或超过行数上限) 的范围不接受 `-path`, 改用 `-scope`. `-save` 默认开, 丢弃时本地副本移到 `.syncsaved` (与对话框的勾选框一致), `-save=false` 则直接删除.
-- `-resolve` 默认只预演: 打印会处理的范围, 动作和路径 (最多 20 条) 和选择号 (`selection: ID`, 由选项和对话框里每一行的内容算出), 不提交. 加 `-yes -approve ID` 才提交: 提交前重读对话框, 选择号与预演不同 (例如有设备在预演后往被预演的目录里加了冻结文件) 就什么都不提交, 退出码 2, 重新预演; 不给 `-approve` 也是退出码 2. `-yes` 提交后每 10 秒重读对话框和铃铛, 最多等 `-wait` (默认 60 秒), 等设备执行并上报, 直到条目消失. 退出码 0: 条目已消失 (或只是预演); 1: 没有匹配的改动, 或超时后条目还在 (设备离线或还没执行时报 "decision accepted", 决定留在服务端内存里, 设备回来会执行; 服务端重启则丢失, 需再提交); 2: 参数不对或服务端拒绝. 不与 `-json`, `-rename` 同用. 决定的是用户的数据: 只在用户批准后加 `-yes`.
-- `-rules`: 给一个文件夹 (`-folder`, id 或总览上的名字) 或全局 (`-global`) 的排除规则追加行 (`-add`, 可重复; 已有的整行跳过; `-show` 先打印已保存的规则, 此时 `-add` 可省). 先读页面上已保存的规则, 把新文本交给服务端预演 (`POST /folders/{id}/rules/preview` 或 `/rules/preview`, 不存任何东西), 打印将追加的行, 保存时服务端会从服务器删除的文件数和前几条路径 (客户端保留本地副本, design 8.3). 默认只预演; 加 `-apply` 才保存 (`POST /folders/{id}/rules` 或 `/rules`, 带预演给出的 token, 所以只有服务端此刻找到的文件还是预演列出的那些才会保存; 否则什么都不存, 退出码 2, 重跑即可), 保存后读回页面核对规则文本. 保存会改线上的同步配置并删服务端文件: 只在用户批准后加 `-apply`. 退出码 0: 完成, 无需追加, 或只是预演; 1: 读回的规则与所发文本不同; 2: 参数不对, 服务端拒绝 (规则行解析不了, 文本过长) 或页面读不出. 不与 `-json`, `-rename`, `-resolve` 同用. `-remove LINE` (可重复) 删除与 LINE 整行相同的行 (已有的规则里没有的行打印 `not in the rules`, 同一行不能同时给 `-add` 与 `-remove`); 先删后加, 效果同网页整段改规则. 删除规则不删服务端的文件, 但之前被规则删除, 现在不再被覆盖的文件会由保留本地副本的设备重新上传: 预演打印 `files that sync again: N file(s)` (数目来自服务端预览的 `data-resync`, design 8.3; 只是下限, 从未上传过的文件服务端不知道; 服务端没给出时打印 `did not say how many`). 删规则前看这个数, 很大时先问用户. 不改写已有的行.
-- 动词 (其余只有网页能做的操作; `-url` 等公共参数写在动词之前, 如 `adminstatus -url ... device-add -name X -yes`): 写操作的动词 (只读的 `versions`, `ls` 除外, 它们没有 `-yes`) 每个都提交网页同一个表单, 默认只预演 (打印会发送什么, 能由服务端核对的先核对), 加 `-yes` 才提交. `device-revoke`, `device-cancel`, `device-map`, `folder-rename`, `folder-delete`, `settings`, `push-del` 提交后读回核对; `device-add`, `folder-new`, `writectl`, `wc-ack` 不读回 (只打印服务端的答复); `restore` 打印恢复与失败的文件数. 退出码 0 完成或预演, 1 读回与所发不符 (`restore`: 有文件恢复失败), 2 参数不对或服务端拒绝. 写操作都改线上状态, 只在用户批准后加 `-yes`. 设备和文件夹的引用 (`-device`, `-folder`) 可以是 id 或名字; 一个数字既是某文件夹的 id 又是另一个文件夹的名字 (服务端允许数字名) 时引用有歧义, 动词, `-rules` 一律拒绝并指出两者, 先改名其中一个.
-  - `device-add -name N`: 取注册码 (有效 15 分钟, 密级同密码: 只交给那台设备), 同时打印两条手动注册命令. `device-cancel -name N`: 取消名为 N 的待注册项 (码未用也未过期; 总览设备表里的 "待注册" 行, 设计 2.5), 码和下载链接立即失效, 名字随即可再用; 名字不是待注册项时 (已注册设备用 `device-revoke`) 拒绝, 什么也不发. `device-revoke -device D`: 吊销设备, 同时删除它的全部映射, 并释放它独占的写入控制. `device-map -device D -folder F (-path P [-adopt] | -unmap)`: 设置或删除设备上某文件夹的映射 (路径规则见 design 3.2).
+- `-resolve` 默认只预演: 打印会处理的范围, 动作和路径 (最多 20 条) 和选择号 (`selection: ID`, 由选项和对话框里每一行的内容算出), 不提交. 加 `-yes -approve ID` 才提交: 提交前重读对话框, 选择号与预演不同 (例如有设备在预演后往被预演的目录里加了冻结文件) 就什么都不提交, 退出码 2, 重新预演; 不给 `-approve` 也是退出码 2. `-yes` 提交后每 10 秒重读对话框和铃铛, 最多等 `-wait` (默认 60 秒), 等设备执行并上报, 直到条目消失. 退出码 0: 条目已消失 (或只是预演); 1: 没有匹配的改动, 或超时后条目还在 (设备离线或还没执行时报 "decision accepted", 决定留在服务端内存里, 设备回来会执行; 服务端重启则丢失, 需再提交); 2: 参数不对或服务端拒绝. 不与 `-json`, `-rename` 同用.
+- `-rules`: 给一个文件夹 (`-folder`, id 或总览上的名字) 或全局 (`-global`) 的排除规则追加行 (`-add`, 可重复; 已有的整行跳过; `-show` 先打印已保存的规则, 此时 `-add` 可省). 先读页面上已保存的规则, 把新文本交给服务端预演 (`POST /folders/{id}/rules/preview` 或 `/rules/preview`, 不存任何东西), 打印将追加的行, 保存时服务端会从服务器删除的文件数和前几条路径 (客户端保留本地副本, design 8.3). 默认只预演; 加 `-apply` 才保存 (`POST /folders/{id}/rules` 或 `/rules`, 带预演给出的 token, 所以只有服务端此刻找到的文件还是预演列出的那些才会保存; 否则什么都不存, 退出码 2, 重跑即可), 保存后读回页面核对规则文本. 退出码 0: 完成, 无需追加, 或只是预演; 1: 读回的规则与所发文本不同; 2: 参数不对, 服务端拒绝 (规则行解析不了, 文本过长) 或页面读不出. 不与 `-json`, `-rename`, `-resolve` 同用. `-remove LINE` (可重复) 删除与 LINE 整行相同的行 (已有的规则里没有的行打印 `not in the rules`, 同一行不能同时给 `-add` 与 `-remove`); 先删后加, 效果同网页整段改规则. 删除规则不删服务端的文件, 但之前被规则删除, 现在不再被覆盖的文件会由保留本地副本的设备重新上传: 预演打印 `files that sync again: N file(s)` (数目来自服务端预览的 `data-resync`, design 8.3; 只是下限, 从未上传过的文件服务端不知道; 服务端没给出时打印 `did not say how many`). 不改写已有的行.
+- 动词 (其余只有网页能做的操作; `-url` 等公共参数写在动词之前, 如 `adminstatus -url ... device-add -name X -yes`): 写操作的动词 (只读的 `versions`, `ls` 除外, 它们没有 `-yes`) 每个都提交网页同一个表单, 默认只预演 (打印会发送什么, 能由服务端核对的先核对), 加 `-yes` 才提交. `device-revoke`, `device-cancel`, `device-map`, `folder-rename`, `folder-delete`, `settings`, `push-del` 提交后读回核对; `device-add`, `folder-new`, `writectl`, `wc-ack` 不读回 (只打印服务端的答复); `restore` 打印恢复与失败的文件数. 退出码 0 完成或预演, 1 读回与所发不符 (`restore`: 有文件恢复失败), 2 参数不对或服务端拒绝. 设备和文件夹的引用 (`-device`, `-folder`) 可以是 id 或名字; 一个数字既是某文件夹的 id 又是另一个文件夹的名字 (服务端允许数字名) 时引用有歧义, 动词, `-rules` 一律拒绝并指出两者, 先改名其中一个.
+  - `device-add -name N`: 取注册码 (有效 15 分钟), 同时打印两条手动注册命令. `device-cancel -name N`: 取消名为 N 的待注册项 (码未用也未过期; 总览设备表里的 "待注册" 行, 设计 2.5), 码和下载链接立即失效, 名字随即可再用; 名字不是待注册项时 (已注册设备用 `device-revoke`) 拒绝, 什么也不发. `device-revoke -device D`: 吊销设备, 同时删除它的全部映射, 并释放它独占的写入控制. `device-map -device D -folder F (-path P [-adopt] | -unmap)`: 设置或删除设备上某文件夹的映射 (路径规则见 design 3.2).
   - `folder-new -name N`: 新建文件夹. `folder-rename -folder F -name NEW`: 把文件夹改名 (与文件夹页的 "文件夹改名" 同一个表单, design 2.3; 名字规则同 `folder-new`, 也不能是另一个文件夹的 id), 提交后读回总览核对新名. `folder-delete -folder F`: 删除没有设备映射的文件夹及其全部历史 (仍被映射时服务端拒绝).
   - `settings [-keep-days N] [-tz ZONE|browser] [-window MIN]`: 不带参数只打印当前值; 调低保留天数会立即删除更早的版本 (预演里有警告).
   - `writectl -folder F [-path P] -mode inherit|free|single|exclusive [-device D]`: 设置写入控制 (`exclusive` 必须给 `-device`; 与网页一样, 保存同时确认该文件夹的写入规则). `wc-ack -folder F`: 只确认默认写入规则 ("保持默认").
@@ -201,7 +193,7 @@ go run ./tools/adminstatus VERB [-yes] ...   # VERB: device-add, device-revoke, 
 设备上有哪些改动待处理 (冻结的范围), 以及 Web UI 提交但设备还没执行的决定, 都只存在服务端进程的内存里, 不写数据库. 服务端重启 (升级, 崩溃, 还原备份) 后:
 
 - 每个设备的下一次长轮询会收到新的 `boot` 标识, 发现服务端换了一次运行, 就把各文件夹的待处理清单重新发给服务端. 真实的状态在设备的本地库 (`held` 表) 里, 所以不会丢. 重发之前 (通常几秒), Web UI 的通知栏和处理框是空的.
-- 还没被设备取走或执行的决定丢失. 待处理改动仍在设备上, Web UI 再次显示为未处理, 重新点一次即可. 用 `-wc` 演练时不要在中途重启服务端.
+- 还没被设备取走或执行的决定丢失. 待处理改动仍在设备上, Web UI 再次显示为未处理, 重新点一次即可.
 - 每个文件夹每台设备最多保存 20000 条 (`maxHeldItems`), 超出部分不保存, 但设备那一侧不丢; 处理框每个范围最多画 2000 行, 超出部分的折叠与处理见 design.md 2.8.11 (处理框).
 - 只有设备才知道清单是否清空: 设备执行完决定后重新上报, 服务端据此清除对应的决定. 设备离线时决定一直等着, 超过 10 分钟后该行在 Web UI 上重新显示为可选.
 
@@ -219,7 +211,7 @@ go run ./e2e -wc https://<服务器>:<端口> -wc-fp sha256:<指纹>
 go run ./e2e -wc-local                       # 本机一次性服务端加两个 Linux 客户端, 试驱动本身
 ```
 
-- `-wc URL`: 对运行中的服务端演练. 管理员密码只从环境变量 `KAZE_E2E_PASSWORD` 读 (不要写进命令行历史); 不带 `-wc-fp` 时要求服务端证书被系统信任. 不需要 `e2e.json`, 也不起 VM.
+- `-wc URL`: 对运行中的服务端演练. 管理员密码只从环境变量 `KAZE_E2E_PASSWORD` 读; 不带 `-wc-fp` 时要求服务端证书被系统信任. 不需要 `e2e.json`, 也不起 VM.
 - `-wc-win-dir 'C:\x\wct'`: 把 B 端换成 Windows 客户端, 目录是 Windows 盘上的路径 (Windows 写法), 驱动把 `wct.exe` 和 `wct-agent.exe` 复制进去. 不带时 A, B 都是本机的 Linux 客户端.
 - `-wc-only 文本`: 只跑名称含该文本的场景, 例如 `-wc-only hand-over`.
 - `-wc-local`: 用进程内的一次性服务端 (本机 127.0.0.1) 自测, 约 8.5 分钟, 全程不碰任何真实服务端.
