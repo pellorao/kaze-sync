@@ -3,6 +3,7 @@ package watch
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -89,6 +90,9 @@ func TestNewSubdirectoryAfterAdd(t *testing.T) {
 
 // A change to the watched root itself (chmod, touch) must be reported as ".", never as a path outside the root.
 func TestRootAttributeChangeIsRootHint(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("ReadDirectoryChangesW reports no event for the watched directory itself (checked with 0o750 and 0o550 on Windows 11), so there is no hint to check")
+	}
 	parent := t.TempDir()
 	root := filepath.Join(parent, "root")
 	mkdirs(t, parent, "root")

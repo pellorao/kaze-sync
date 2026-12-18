@@ -114,8 +114,9 @@ func (w *Watcher) run(out chan<- string) {
 			}
 			off += rec.NextEntryOffset
 		}
-		// Re-arm before sending: send blocks until the consumer reads, and while no call is pending Windows records
-		// nothing and cannot tell us it lost changes.
+		// Re-arm before sending: send blocks until the consumer reads. Measured on Windows 11 (old order, slow consumer):
+		// the kernel keeps recording while no call is pending and reports an overflow on the next call, so nothing was
+		// lost before either; this only keeps a call pending as long as possible.
 		rearmErr := w.arm()
 		for _, d := range dirs {
 			send(d)
